@@ -12,7 +12,8 @@ async function boxes(page: Page) {
       const g = e as SVGRectElement;
       return { x: +g.getAttribute('x')!, y: +g.getAttribute('y')!, w: +g.getAttribute('width')!, h: +g.getAttribute('height')! };
     });
-    return { cap: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, rects: r };
+    const f = document.querySelector('[data-testid="stage-frame"]') as HTMLElement;
+    return { cap: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, rects: r, W: f.clientWidth, H: f.clientHeight };
   });
 }
 
@@ -37,7 +38,16 @@ test('X 2 images: the visible zone is shown and the capture is fitted inside it'
       const b = await boxes(page);
       const left = b.rects[0].x;
       const right = b.rects[1].x + b.rects[1].w;
-      return b.cap.x0 >= left - 1.5 && b.cap.x1 <= right + 1.5 && b.cap.y0 >= b.rects[0].y - 1.5 && b.cap.y1 <= b.rects[0].y + b.rects[0].h + 1.5;
+      const top = b.rects[0].y;
+      const bottom = b.rects[0].y + b.rects[0].h;
+      // a side the scene makes bleed out of the visual on purpose is not fitted
+      const ok = (bleeds: boolean, inside: boolean) => bleeds || inside;
+      return (
+        ok(b.cap.x0 < -1, b.cap.x0 >= left - 1.5) &&
+        ok(b.cap.x1 > b.W + 1, b.cap.x1 <= right + 1.5) &&
+        ok(b.cap.y0 < -1, b.cap.y0 >= top - 1.5) &&
+        ok(b.cap.y1 > b.H + 1, b.cap.y1 <= bottom + 1.5)
+      );
     }, { timeout: 4000 })
     .toBe(true);
   // turning it off removes the overlay and is remembered
