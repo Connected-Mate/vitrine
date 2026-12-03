@@ -1,6 +1,6 @@
 {
   "slug": "vitrine",
-  "site_url": "https://cormeraie.fr/fr/x/vitrine/",
+  "site_url": "https://connected-mate.github.io/vitrine/",
   "name": "Vitrine",
   "default_lang": "fr",
   "level": 2,
@@ -49,7 +49,7 @@
   },
   "download": {
     "type": "web",
-    "url": "https://connected-mate.github.io/vitrine/",
+    "url": "https://connected-mate.github.io/vitrine/app/",
     "repo": "Connected-Mate/vitrine"
   },
   "agent_setup": {
@@ -73,8 +73,8 @@
         "en": "Every format, pixel-exact"
       },
       "text": {
-        "fr": "29 formats : X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, miniature YouTube, Product Hunt, Dribbble, aperçu GitHub, App Store, Google Play, Open Graph. Chaque image sort à la taille attendue.",
-        "en": "29 formats: X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, YouTube thumbnail, Product Hunt, Dribbble, GitHub social preview, App Store, Google Play, Open Graph. Each image comes out at the expected size."
+        "fr": "Plus de 30 formats : X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, miniature YouTube, Product Hunt, Dribbble, aperçu GitHub, App Store, Google Play, Open Graph. Chaque image sort à la taille attendue.",
+        "en": "30+ formats: X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, YouTube thumbnail, Product Hunt, Dribbble, GitHub social preview, App Store, Google Play, Open Graph. Each image comes out at the expected size."
       }
     },
     {
@@ -83,8 +83,8 @@
         "en": "Scenes that move"
       },
       "text": {
-        "fr": "Inclinée, flottante, bannière, arc de lumière, loupe, duo avant/après, pile, bento, curseur… Choisis un décor, glisse plusieurs captures dedans, puis règle-le ligne par ligne.",
-        "en": "Tilted, floating, banner, light arc, magnifier, before/after duo, stack, bento, cursor… Pick a backdrop, drop several screenshots into it, then tune it row by row."
+        "fr": "Fond d'écran, épuré, paysage, série, affiche, détail, duo avant/après, spectaculaire, inclinée, flottante… Choisis un décor, glisse plusieurs captures dedans, puis règle-le.",
+        "en": "Wallpaper, clean, landscape, series, poster, detail, before/after duo, dramatic, tilted, floating… Pick a backdrop, drop several screenshots into it, then fine-tune it."
       }
     },
     {
@@ -246,7 +246,10 @@
       ]
     }
   },
-  "legal_url": null,
+  "legal_url": {
+    "fr": "https://connectedmate.com/fr/mentions-legales/",
+    "en": "https://connectedmate.com/en/legal/"
+  },
   "footer_note": {
     "fr": "Fait à Paris.",
     "en": "Made in Paris."

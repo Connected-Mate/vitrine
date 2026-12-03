@@ -27,6 +27,7 @@ import { MultiImageHint } from './ui/MultiImageHint';
 import './ui/Canvas.css';
 import { Icon } from './ui/controls';
 import { AgentButton } from './agent/AgentButton';
+import { takeHandoff } from './core/handoff';
 
 interface Toast {
   id: number;
@@ -396,6 +397,15 @@ export default function App() {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [openFiles, toast]);
+
+  // Opened from the showcase site's drop zone (?from=site): load the capture dropped there.
+  const openFilesRef = useRef(openFiles);
+  openFilesRef.current = openFiles;
+  useEffect(() => {
+    void takeHandoff().then((files) => {
+      if (files.length) void openFilesRef.current(files, 'add');
+    });
+  }, []);
 
   // "Coller" button: read the clipboard on a click (works in Chrome and Safari with the click as permission)
   const pasteFromClipboard = useCallback(async () => {
@@ -1062,7 +1072,7 @@ export default function App() {
             onScene={(id) => setP((s) => patchStyle(s, (st) => applyScene(st, id, tall)))}
           />
         )}
-        <a className="about-link" href="https://cormeraie.fr/fr/x/vitrine/" data-testid="about-link">
+        <a className="about-link" href="../" data-testid="about-link">
           À propos
         </a>
       </main>

@@ -77,15 +77,19 @@ async function settle(ms = 600) {
   }
 }
 
-// ---------- 1. a screenshot of Vitrine itself: the file we drop later ----------
+// the "Glisse pour déplacer… OK" tip is a first-use hint: mark it as seen so it never covers the stage
+await ctx.addInitScript(() => localStorage.setItem('vitrine:hint-manip', '1'));
+
+// ---------- 1. the file we drop later: the app's own built-in example, as a PNG ----------
 {
   const p = await ctx.newPage();
-  await p.setViewportSize({ width: 1600, height: 1000 });
   await p.goto(URL);
   await p.waitForSelector('[data-testid=stage-canvas]');
-  await real(1500);
-  const buf = await p.screenshot({ type: 'png', scale: 'css' });
-  fs.writeFileSync(path.join(OUT, 'vitrine-capture.png'), buf);
+  const data = await p.evaluate(async () => {
+    const { drawSample } = await import('/src/render/sample.ts');
+    return drawSample().toDataURL('image/png');
+  });
+  fs.writeFileSync(path.join(OUT, 'drop-file.png'), Buffer.from(data.split(',')[1], 'base64'));
   await p.close();
 }
 
@@ -99,10 +103,10 @@ await rect('[data-testid=stage-frame]', 'stage');
 await rect('.panel[data-side=left], aside:first-of-type', 'left');
 
 // drag a file over the window: the app's own veil appears
-const b64 = fs.readFileSync(path.join(OUT, 'vitrine-capture.png')).toString('base64');
+const b64 = fs.readFileSync(path.join(OUT, 'drop-file.png')).toString('base64');
 const dt = await page.evaluateHandle(async (data) => {
   const bin = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-  const file = new File([bin], 'vitrine.png', { type: 'image/png' });
+  const file = new File([bin], 'atelier.png', { type: 'image/png' });
   const d = new DataTransfer();
   d.items.add(file);
   return d;
@@ -120,7 +124,7 @@ await rect('[data-testid=stage-frame]', 'stage');
 // ---------- 3. scenes, animated ----------
 await click('[data-testid=mode-play]');
 await settle(300);
-const scenes = [['flottante', 2.0], ['banniere', 2.0], ['couches', 2.0], ['pixels', 2.0], ['arc', 2.0]];
+const scenes = [['paysage', 2.0], ['affiche', 2.0], ['spectaculaire', 2.0], ['arc', 2.0], ['flottante', 2.0]];
 for (const [id, s] of scenes) {
   await click(`[data-scene="${id}"]`);
   await rect(`[data-scene="${id}"]`, `scene-${id}`);
@@ -130,11 +134,13 @@ for (const [id, s] of scenes) {
 await rect('[data-testid=stage-frame]', 'stage');
 
 // ---------- 4. formats ----------
-await click('[data-format="x-portrait"]');
-await rect('[data-format="x-portrait"]', 'fmt-x-portrait');
+await click('[data-network-filter="instagram"]');
+await settle(300);
+await click('[data-format="instagram-portrait"]');
+await rect('[data-format="instagram-portrait"]', 'fmt-instagram-portrait');
 await settle(500);
-await seq('20-fmt-x-portrait', 1.6);
-await rect('[data-testid=stage-frame]', 'stage-x-portrait');
+await seq('20-fmt-instagram-portrait', 1.6);
+await rect('[data-testid=stage-frame]', 'stage-instagram-portrait');
 await click('[data-network-filter="linkedin"]');
 await settle(300);
 await click('[data-format="linkedin-square"]');
@@ -157,7 +163,7 @@ await settle(300);
 await click('[data-testid=caption]');
 await rect('[data-testid=caption]', 'caption');
 await rect('[data-testid=count-x]', 'count-x');
-const CAPTION = 'Nouvelle version de Vitrine : dépose ta capture, elle sort prête pour X, LinkedIn et Instagram. Gratuit, open source.';
+const CAPTION = 'Nouvelle version d’Atelier : le tableau de bord de ton équipe, plus clair et plus rapide. Dis-nous ce que tu en penses !';
 let typed = 0;
 await seq('30-caption', CAPTION.length / 2 / FPS + 0.8, async () => {
   if (typed < CAPTION.length) {

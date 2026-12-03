@@ -8,3 +8,4 @@ playwright-report/
 
 # internal proof captures (may contain third-party UI): never published
 docs/captures/
+pages/

@@ -1,6 +1,6 @@
 # Vitrine — guide pour les agents / agent guide
 
-Vitrine (https://connected-mate.github.io/vitrine/) transforme une capture d’écran en visuels prêts à publier : X, LinkedIn, Instagram, Threads, Product Hunt, Open Graph… Tout se passe dans le navigateur : aucune image n’est envoyée à un serveur.
+Vitrine (https://connected-mate.github.io/vitrine/app/) transforme une capture d’écran en visuels prêts à publier : X, LinkedIn, Instagram, Threads, Product Hunt, Open Graph… Tout se passe dans le navigateur : aucune image n’est envoyée à un serveur.
 
 Vitrine turns a screenshot into ready-to-post visuals. Everything runs in the browser; no image leaves it.
 
@@ -44,7 +44,7 @@ Les styles sont liés par défaut : un réglage vaut pour tous les formats. `ren
 ## Exemple (Playwright / evaluate)
 
 ```js
-await page.goto('https://connected-mate.github.io/vitrine/');
+await page.goto('https://connected-mate.github.io/vitrine/app/');
 await page.waitForFunction(() => window.vitrine);
 const formats = await page.evaluate(() => window.vitrine.list_formats({ network: 'linkedin' }));
 await page.evaluate((d) => window.vitrine.load_image({ data_url: d, name: 'capture' }), dataUrl);

@@ -242,8 +242,8 @@ function chipRow(ctx, items, cy, t, a, z, opts) {
 }
 
 // ---------- beats ----------
-const scenes = ['flottante', 'banniere', 'couches', 'pixels', 'arc'];
-const camScenes = camOn({ x: 8, y: 150, w: 1272, h: 650 }, 8, 1290);
+const scenes = ['paysage', 'affiche', 'spectaculaire', 'arc', 'flottante'];
+const camScenes = camOn({ x: 8, y: 330, w: 1272, h: 660 }, 8, 1290);
 
 async function frame(ctx, t) {
   ctx.fillStyle = C.page;
@@ -270,13 +270,13 @@ async function frame(ctx, t) {
     // zoom on the staged visual, then open out to the scene tiles
     if (t >= B.staged.a) cam = camLerp(FULL, camOn(stage, 30), prog(t, B.staged.a, B.staged.a + 1.1, ease.inOut));
     if (t >= B.staged.z - 0.6) cam = camLerp(camOn(stage, 30), camScenes, prog(t, B.staged.z - 0.6, B.staged.z + 0.5, ease.inOut));
-    if (t >= B.scenes.a) im = await img(seqAt('10-scene-flottante', t, B.scenes.a));
+    if (t >= B.scenes.a) im = await img(seqAt(`10-scene-${scenes[0]}`, t, B.scenes.a));
     drawCard(ctx, im, cam, { o: p, rise: (1 - p) * 60 });
     headline(ctx, t, B.drop.a + 0.3, B.drop.z, T.drop, T.dropNote);
     headline(ctx, t, B.staged.a, B.staged.z, T.staged);
-    // the dropped file: the real screenshot of Vitrine made by capture.mjs
+    // the dropped file: the app's own built-in example, saved by capture.mjs
     if (t >= B.drop.fly && t < B.drop.dropAt + 0.35) {
-      const shot = await img('vitrine-capture.png');
+      const shot = await img('drop-file.png');
       const pf = prog(t, B.drop.fly, B.drop.dropAt, ease.inOut);
       const pd = prog(t, B.drop.dropAt, B.drop.dropAt + 0.35, ease.in);
       const w = lerp(380, 300, pf) * (1 - pd * 0.4);
@@ -316,12 +316,12 @@ async function frame(ctx, t) {
   if (t >= B.formats.a && t < B.split.a + 0.4) {
     const f = B.formats;
     let im, key;
-    if (t < f.li) { im = await img(seqAt('20-fmt-x-portrait', t, f.a)); key = 'fmt-x-portrait'; }
+    if (t < f.li) { im = await img(seqAt('20-fmt-instagram-portrait', t, f.a)); key = 'fmt-instagram-portrait'; }
     else if (t < f.x3) { im = await img(seqAt('21-fmt-linkedin-square', t, f.li)); key = 'fmt-linkedin-square'; }
     else { im = await img(seqAt('22-fmt-x-split-3', t, f.x3)); key = 'fmt-x-split-3'; }
     const o = 1 - prog(t, B.split.a, B.split.a + 0.4, ease.in);
     drawCard(ctx, im, FULL, { o });
-    tap(ctx, R['fmt-x-portrait'], FULL, t, f.a - 0.1);
+    tap(ctx, R['fmt-instagram-portrait'], FULL, t, f.a - 0.1);
     tap(ctx, R['fmt-linkedin-square'], FULL, t, f.li - 0.1);
     tap(ctx, R['fmt-x-split-3'], FULL, t, f.x3 - 0.1);
     const names = T.formatNames;

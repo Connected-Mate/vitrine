@@ -1,0 +1,170 @@
+[
+  {
+    "id": "fond-ecran",
+    "fr": "Fond d’écran",
+    "en": "Wallpaper",
+    "name_fr": "Fond d’écran",
+    "detail_fr": "La fenêtre droite et centrée sur un fond d’écran façon ordinateur, ombre douce, sans texte",
+    "detail_en": "The window straight and centred on a desktop-style wallpaper, soft shadow, no text"
+  },
+  {
+    "id": "epure",
+    "fr": "Épuré",
+    "en": "Clean",
+    "name_fr": "Épuré",
+    "detail_fr": "La fenêtre seule sur fond clair, cadrage serré, presque sans ombre",
+    "detail_en": "The window alone on a light background, tight framing, almost no shadow"
+  },
+  {
+    "id": "paysage",
+    "fr": "Paysage",
+    "en": "Landscape",
+    "name_fr": "Paysage",
+    "detail_fr": "Une grande image en fond (ou la tienne, glissée sur le fond), la fenêtre très large qui sort par le bas",
+    "detail_en": "A big picture as the background (or your own), the window very wide, running off the bottom"
+  },
+  {
+    "id": "serie",
+    "fr": "Série",
+    "en": "Series",
+    "name_fr": "Série",
+    "detail_fr": "L’icône sur la 1re image, puis un titre en capitales et la fenêtre qui sort à droite sur chaque image",
+    "detail_en": "For carousels: the icon on the first image, then a title in capitals and the window running off the right on each image"
+  },
+  {
+    "id": "affiche",
+    "fr": "Affiche",
+    "en": "Poster",
+    "name_fr": "Affiche",
+    "detail_fr": "Couleur vive, icône, nom de l’app et accroche à gauche, trois téléphones en éventail à droite",
+    "detail_en": "Bold colour, icon, app name and tagline on the left, three phones fanned out on the right"
+  },
+  {
+    "id": "detail",
+    "fr": "Détail",
+    "en": "Detail",
+    "name_fr": "Détail",
+    "detail_fr": "Une zone de la capture agrandie dans une carte nette (déplace le point sur l’aperçu)",
+    "detail_en": "One area of the screenshot, magnified in a crisp card (move the point on the preview)"
+  },
+  {
+    "id": "avant-apres",
+    "fr": "Duo",
+    "en": "Duo",
+    "name_fr": "Avant / Après",
+    "detail_fr": "Deux écrans côte à côte sur gris, grands titres « Avant » et « Après », flèche dessinée (la 2e image, sinon la même capture en gris)",
+    "detail_en": "Before / After: two screens side by side on grey, big “Before” and “After” titles, a hand-drawn arrow"
+  },
+  {
+    "id": "spectaculaire",
+    "fr": "Spectaculaire",
+    "en": "Dramatic",
+    "name_fr": "Spectaculaire",
+    "detail_fr": "Forte perspective 3D, l’écran coupé, flou de profondeur et liseré de lumière",
+    "detail_en": "Strong 3D perspective, the screen cut off, depth blur and a rim of light"
+  },
+  {
+    "id": "trame",
+    "fr": "Trame",
+    "en": "Halftone",
+    "name_fr": "Trame",
+    "detail_fr": "Fenêtre centrée sur une trame de points qui s’épaissit vers les bords, coins arrondis",
+    "detail_en": "The window centred on a dot pattern that thickens toward the edges, rounded corners"
+  },
+  {
+    "id": "inclinee",
+    "fr": "Inclinée",
+    "en": "Tilted",
+    "name_fr": "Inclinée",
+    "detail_fr": "Capture penchée en 3D, coin recadré, grande ombre douce, grille de points",
+    "detail_en": "The screenshot tilted in 3D, corner cropped, big soft shadow, dot grid"
+  },
+  {
+    "id": "flottante",
+    "fr": "Flottante",
+    "en": "Floating",
+    "name_fr": "Flottante",
+    "detail_fr": "Fenêtre centrée sur un dégradé vif",
+    "detail_en": "The window centred on a vivid gradient"
+  },
+  {
+    "id": "banniere",
+    "fr": "Bannière",
+    "en": "Banner",
+    "name_fr": "Bannière",
+    "detail_fr": "Titre à gauche, capture à droite, fond en caractères ASCII",
+    "detail_en": "Title on the left, screenshot on the right, ASCII-art background"
+  },
+  {
+    "id": "couches",
+    "fr": "Couches",
+    "en": "Layers",
+    "name_fr": "Dégradé en couches",
+    "detail_fr": "Colonnes de couleur fondues, capture posée dessus",
+    "detail_en": "Layered gradient: blended colour columns, the screenshot laid on top"
+  },
+  {
+    "id": "arc",
+    "fr": "Arc",
+    "en": "Arc",
+    "name_fr": "Arc lumineux",
+    "detail_fr": "Fond sombre traversé par un arc de lumière, capture inclinée",
+    "detail_en": "Light arc: a dark background crossed by an arc of light, tilted screenshot"
+  },
+  {
+    "id": "pixels",
+    "fr": "Pixels",
+    "en": "Pixels",
+    "name_fr": "Pixels tramés",
+    "detail_fr": "Fond en trame de pixels",
+    "detail_en": "Dithered pixels: a background in a pixel pattern"
+  },
+  {
+    "id": "gros-plan",
+    "fr": "Loupe",
+    "en": "Loupe",
+    "name_fr": "Gros plan",
+    "detail_fr": "Capture réduite et une loupe qui agrandit un détail (déplace le point sur l’aperçu)",
+    "detail_en": "Close-up: a smaller screenshot and a loupe that magnifies a detail (move the point on the preview)"
+  },
+  {
+    "id": "pile",
+    "fr": "Pile",
+    "en": "Stack",
+    "name_fr": "Pile",
+    "detail_fr": "Trois cartes empilées et un peu tournées, celle de devant bien nette",
+    "detail_en": "Three stacked cards, slightly turned, the front one sharp"
+  },
+  {
+    "id": "bento",
+    "fr": "Bento",
+    "en": "Bento",
+    "name_fr": "Bento",
+    "detail_fr": "La capture et deux ou trois détails en cases arrondies, sur un fond calme",
+    "detail_en": "The screenshot and two or three details in rounded boxes, on a calm background"
+  },
+  {
+    "id": "curseur",
+    "fr": "Curseur",
+    "en": "Cursor",
+    "name_fr": "Curseur",
+    "detail_fr": "Une flèche de souris clique sur un point de la capture (déplace-le sur l’aperçu)",
+    "detail_en": "A mouse pointer clicks a point of the screenshot (move it on the preview)"
+  },
+  {
+    "id": "rognage",
+    "fr": "Rognage",
+    "en": "Crop",
+    "name_fr": "Rognage incliné",
+    "detail_fr": "Capture agrandie et penchée qui sort par le coin, fond sombre granuleux",
+    "detail_en": "Tilted crop: the screenshot enlarged and tilted, running off the corner, dark grainy background"
+  },
+  {
+    "id": "couleur-auto",
+    "fr": "Couleurs",
+    "en": "Colours",
+    "name_fr": "Couleur auto",
+    "detail_fr": "Fond doux pris dans les couleurs de ta capture",
+    "detail_en": "Auto colour: a soft background taken from your screenshot’s colours"
+  }
+]

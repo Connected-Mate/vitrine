@@ -1,5 +1,5 @@
-/** Public address of Vitrine (GitHub Pages). */
-export const PAGE_URL = 'https://connected-mate.github.io/vitrine/';
+/** Public address of the Vitrine app (GitHub Pages; the showcase site is one level up, /vitrine/). */
+export const PAGE_URL = 'https://connected-mate.github.io/vitrine/app/';
 export const AGENT_GUIDE_PATH = `${PAGE_URL}agents.md`;
 
 /**

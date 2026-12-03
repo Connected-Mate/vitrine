@@ -5,8 +5,8 @@ an ad account and any budget need the owner's explicit OK.
 
 ## FR
 
-Final URL: https://cormeraie.fr/fr/x/vitrine/
-Tracking URL: https://cormeraie.fr/fr/x/vitrine/?utm_source=google&utm_medium=cpc&utm_campaign=vitrine-fr
+Final URL: https://connected-mate.github.io/vitrine/
+Tracking URL: https://connected-mate.github.io/vitrine/?utm_source=google&utm_medium=cpc&utm_campaign=vitrine-fr
 
 ### Headlines (≤ 30)
 - Ta capture, prête à publier (27)
@@ -36,8 +36,8 @@ Tracking URL: https://cormeraie.fr/fr/x/vitrine/?utm_source=google&utm_medium=cp
 
 ## EN
 
-Final URL: https://cormeraie.fr/en/x/vitrine/
-Tracking URL: https://cormeraie.fr/en/x/vitrine/?utm_source=google&utm_medium=cpc&utm_campaign=vitrine-en
+Final URL: https://connected-mate.github.io/vitrine/en/
+Tracking URL: https://connected-mate.github.io/vitrine/en/?utm_source=google&utm_medium=cpc&utm_campaign=vitrine-en
 
 ### Headlines (≤ 30)
 - Your screenshot, post-ready (27)

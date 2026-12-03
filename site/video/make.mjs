@@ -4,6 +4,7 @@
 //   2. captures it for real, headless (capture.mjs)
 //   3. renders FR + EN masters with Skia (render.mjs)
 //   4. encodes the web cuts, posters, captions, transcript into site/docs/assets/
+//   (also, unless --film-only: stills.mjs and hero.mjs for the site's images and hero loop)
 // Flags: --skip-capture (reuse captures/), --url <app url> (capture a running app or the live site),
 //        --lang fr|en (one language only).
 import fs from 'node:fs';
@@ -48,6 +49,11 @@ if (!has('skip-capture')) {
   try {
     await waitFor(url);
     run('node', ['capture.mjs', '--url', url]);
+    // the site stills (scene gallery, format demo, UI shots, OG) and the hero loop, same server
+    if (!has('film-only')) {
+      run('node', ['stills.mjs', '--url', url]);
+      run('node', ['hero.mjs', '--url', url]);
+    }
   } finally {
     if (server) try { process.kill(-server.pid); } catch {}
   }

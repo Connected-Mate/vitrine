@@ -1,0 +1,53 @@
+[
+  {
+    "id": "x-single",
+    "network": "x",
+    "label_fr": "X · Paysage 16:9",
+    "label_en": "X · Landscape 16:9",
+    "w": 1600,
+    "h": 900,
+    "file": "demo-x-single.webp"
+  },
+  {
+    "id": "linkedin-landscape",
+    "network": "linkedin",
+    "label_fr": "LinkedIn · Paysage (lien)",
+    "label_en": "LinkedIn · Link landscape",
+    "w": 1200,
+    "h": 627,
+    "file": "demo-linkedin-landscape.webp"
+  },
+  {
+    "id": "instagram-square",
+    "network": "instagram",
+    "label_fr": "Instagram · Carré",
+    "label_en": "Instagram · Square",
+    "w": 1080,
+    "h": 1080,
+    "file": "demo-instagram-square.webp"
+  },
+  {
+    "id": "instagram-story",
+    "network": "instagram",
+    "label_fr": "Instagram · Story",
+    "label_en": "Instagram · Story",
+    "w": 1080,
+    "h": 1920,
+    "file": "demo-instagram-story.webp"
+  },
+  {
+    "id": "x-split-3",
+    "network": "x",
+    "label_fr": "X · Carrousel en 3",
+    "label_en": "X · Carousel of 3",
+    "w": 1080,
+    "h": 1440,
+    "images": 3,
+    "file": "demo-x-split-3.webp",
+    "slides": [
+      "demo-x-split-3-1.webp",
+      "demo-x-split-3-2.webp",
+      "demo-x-split-3-3.webp"
+    ]
+  }
+]

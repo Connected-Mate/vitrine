@@ -6,8 +6,8 @@ Start with `list_formats` and `list_scenes`, ask the person for the screenshot a
 
 ## Docs
 
-- [Agent guide (FR/EN)](https://connected-mate.github.io/vitrine/agents.md): tools, parameters, ranges, recommended flow, Playwright example, limits
-- [App](https://connected-mate.github.io/vitrine/): the page to open; `window.vitrine.help()` lists the tools, `window.vitrine.tools` gives their JSON schemas
+- [Agent guide (FR/EN)](https://connected-mate.github.io/vitrine/app/agents.md): tools, parameters, ranges, recommended flow, Playwright example, limits
+- [App](https://connected-mate.github.io/vitrine/app/): the page to open; `window.vitrine.help()` lists the tools, `window.vitrine.tools` gives their JSON schemas
 
 ## Tools
 
@@ -23,4 +23,5 @@ Start with `list_formats` and `list_scenes`, ask the person for the screenshot a
 
 ## Optional
 
+- [Showcase site (FR)](https://connected-mate.github.io/vitrine/) · [English](https://connected-mate.github.io/vitrine/en/): what Vitrine does, formats, scenes, FAQ, presentation film
 - [WebMCP draft (W3C Web Machine Learning CG)](https://webmachinelearning.github.io/webmcp/)
