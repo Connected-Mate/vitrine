@@ -1,6 +1,6 @@
-import { PALETTE_BY_ID, PALETTES, type Style } from '../core/state';
+import type { Style } from '../core/state';
 import type { Rect } from '../core/formats';
-import { drawBackground, getFontEpoch, newBgCache, toneOf, type BgCache } from './backgrounds';
+import { drawBackground, getFontEpoch, paletteOf, toneOf } from './backgrounds';
 import { buildCard, type Card, type SourceImage } from './card';
 import { layoutText } from './text';
 import { fitCanvas, makeCanvas, seeded } from './util';
@@ -70,7 +70,6 @@ export class Renderer {
   private raw: HTMLCanvasElement | null = null;
   private layer: HTMLCanvasElement | null = null;
   private layerKey = '';
-  private bgCache: BgCache = newBgCache();
 
   get usesWebGL(): boolean {
     return this.warp.webgl;
@@ -85,12 +84,11 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     const u = Math.min(W, H) / 1000;
-    const pal = PALETTE_BY_ID[style.palette] ?? PALETTES[0];
-    const tone = toneOf(style, pal);
+    drawBackground(ctx, W, H, style, src, t);
 
-    drawBackground({ ctx, W, H, u, t, style, pal, src, cache: this.bgCache });
-
-    const text = layoutText(ctx, W, H, style, tone, pal.colors[Math.min(2, pal.colors.length - 1)], opts.textFrac);
+    const tone = style.textOn ? toneOf(style, W, H, src) : null;
+    const colors = paletteOf(style);
+    const text = tone ? layoutText(ctx, W, H, style, tone, colors[Math.min(2, colors.length - 1)], opts.textFrac) : null;
     const region: Rect = text?.region ?? { x: 0, y: 0, w: W, h: H };
 
     if (src) {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { captionStatus } from '../core/caption';
-import { BG_PARAMS, PALETTES, type ExportType, type FrameKind, type Style, type TextPos } from '../core/state';
+import { backgroundOf } from '../render/backgrounds';
+import { type ExportType, type FrameKind, type Style, type TextPos } from '../core/state';
 import { Icon, Section, Segmented, SliderRow, Switch, TextRow } from './controls';
 
 export type BusyKind = null | 'one' | 'zip' | 'copy';
@@ -59,7 +60,8 @@ function Counter({ text, network, label }: { text: string; network: 'x' | 'linke
 
 export function RightPanel(p: RightProps) {
   const { style, onStyle } = p;
-  const params = BG_PARAMS[style.bg];
+  const bg = backgroundOf(style);
+  const currentPalette = bg.palettes.some((x) => x.name === style.palette) ? style.palette : bg.palettes[0]?.name;
   const [copied, setCopied] = useState(false);
   const exportLabel = p.activeIsSplit ? `Exporter ${p.activeName} (ZIP)` : `Exporter ${p.exportType.toUpperCase()}`;
 
@@ -97,26 +99,24 @@ export function RightPanel(p: RightProps) {
           <Segmented label="Cadre" value={style.frame} options={FRAMES} onChange={(v) => onStyle({ frame: v })} className="seg-4" />
         </Section>
 
-        <Section title="Fond">
+        <Section title="Fond" aside={<span className="section-note">{bg.name}</span>}>
           <div className="palettes" role="radiogroup" aria-label="Palette du fond">
-            {PALETTES.map((pal) => (
+            {bg.palettes.map((pal) => (
               <button
-                key={pal.id}
+                key={pal.name}
                 type="button"
                 role="radio"
-                aria-checked={style.palette === pal.id}
-                className={`palette${style.palette === pal.id ? ' is-on' : ''}`}
-                onClick={() => onStyle({ palette: pal.id })}
-                data-palette={pal.id}
+                aria-checked={currentPalette === pal.name}
+                className={`palette${currentPalette === pal.name ? ' is-on' : ''}`}
+                onClick={() => onStyle({ palette: pal.name })}
+                data-palette={pal.name}
               >
                 <i style={{ background: `linear-gradient(90deg, ${pal.colors.join(', ')})` }} aria-hidden="true" />
                 <span>{pal.name}</span>
               </button>
             ))}
           </div>
-          <SliderRow label="Intensité" value={style.bgB} min={0} max={100} unit="%" reset={60} onChange={(v) => onStyle({ bgB: v })} />
-          {params.a && <SliderRow label={params.a} value={style.bgA} min={0} max={100} unit="%" reset={50} onChange={(v) => onStyle({ bgA: v })} />}
-          {params.dark && <Switch label="Fond sombre" checked={style.dark} onChange={(v) => onStyle({ dark: v })} />}
+          <SliderRow label="Intensité" value={style.intensity} min={0} max={100} unit="%" reset={60} onChange={(v) => onStyle({ intensity: v })} />
           <SliderRow label="Grain" value={style.grain} min={0} max={100} unit="%" reset={10} onChange={(v) => onStyle({ grain: v })} />
         </Section>
 

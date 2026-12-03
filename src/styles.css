@@ -751,6 +751,7 @@ kbd {
   gap: 4px;
 }
 .palette {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -770,6 +771,9 @@ kbd {
 }
 .palette span {
   padding: 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ink-2);
 }
 .palette.is-on {
@@ -1246,4 +1250,8 @@ kbd {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+.section-note {
+  font-size: 11.5px;
+  color: var(--ink-3);
 }

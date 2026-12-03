@@ -78,9 +78,10 @@ export default function App() {
     (next: SourceImage, notes: string[] = []) => {
       setSrc(next);
       const isTall = next.h / next.w > 1.35;
+      const propose = !proposedOnce.current;
       setP((s) => {
         let out = s;
-        if (!proposedOnce.current) {
+        if (propose) {
           const prop = proposeFormats(next.w, next.h);
           out = { ...out, active: prop.active, selected: prop.selected };
         }
