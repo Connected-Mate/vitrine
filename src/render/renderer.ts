@@ -4,10 +4,10 @@ import { sourceLum } from '../scenes/canvas';
 import { drawBackground, getFontEpoch, paletteOf, toneOf, type Tone } from './backgrounds';
 import { buildCard, greyCopy, type Card, type SourceImage } from './card';
 import {
-  ARROW, bentoCells, cardMetrics, comparePanels, loupeGeometry, placeCard, projectShot, cardToScreenUv,
+  ARROW, bentoCells, cardMetrics, cardQuad, frameForSlot, placeInSlide, rectQuad, slides, type Quad, comparePanels, loupeGeometry, placeCard, projectShot, cardToScreenUv,
   smartCrops, stackCards, unprojector, type BentoCell, type CardBox, type CardMetrics, type Loupe,
 } from './geometry';
-import { layoutText } from './text';
+import { layoutText, resolveTextPos } from './text';
 import { fitCanvas, makeCanvas, roundRectPath, seeded } from './util';
 import { projector, Warp, type Tilt } from './warp';
 
@@ -18,10 +18,62 @@ export interface RenderOpts {
   textFrac?: number;
   /** Split posts: each image's place in the whole visual, in 0..1 of its width (bento cells follow them). */
   tiles?: { x: number; w: number }[];
-  /** "Avant / Après": the "Avant" image. Without it, the capture itself in grey. */
+  /**
+   * The image for each slot; 0 = the main one (same as `src`). Missing slots fall back to the main image.
+   * compare: 0 = "Après" (right), 1 = "Avant" (left; the main one again = its grey copy).
+   * stack: 0 = front, 1 and 2 behind. bento: one per cell, 0 = the big one.
+   * single + perSlide on a split post: one per image that has room for a card.
+   */
+  slots?: SourceImage[];
+  /** Old alias of slots[1]. */
   second?: SourceImage;
-  /** "Pile": up to two more images for the cards behind. Without them, copies of the capture. */
+  /** Old alias of slots[1..2]. */
   extra?: SourceImage[];
+}
+
+/** Outline of one slot as last drawn, in pixels of the canvas just rendered. */
+export interface SlotOutline {
+  index: number;
+  /** 4 corners, clockwise from top-left, tilt included. */
+  quad: Quad;
+}
+
+/** Slot images from the options (`slots`, or the old `second` / `extra`); index 0 is always `src`. */
+function slotsOf(src: SourceImage, opts: RenderOpts): SourceImage[] {
+  const given = opts.slots?.length ? opts.slots.slice(1) : [opts.second ?? opts.extra?.[0], opts.extra?.[1]];
+  const out = [src];
+  given.forEach((s, i) => (out[i + 1] = s ?? src));
+  while (out.length > 1 && out[out.length - 1] === src) out.pop();
+  return out;
+}
+
+const hasText = (style: Style) => {
+  const t = textStyleOf(style);
+  return t.textOn && !!(t.headline.trim() || t.subline.trim() || t.badge.trim());
+};
+
+/**
+ * How many images the scene shows, so the UI knows how many slots to offer.
+ * `comp` is the composition (W, H and its images, in pixels).
+ */
+export function slotCount(style: Style, comp: { W: number; H: number; tiles: { x: number; w: number }[] }): number {
+  const split = comp.tiles.length > 1;
+  // on a split post a left-hand text fills the first image exactly (see layoutText)
+  const textLeft = split && hasText(style) && resolveTextPos(style, comp.W, comp.H) === 'left';
+  const region = textLeft ? { x: comp.tiles[0].w, y: 0, w: comp.W - comp.tiles[0].w, h: comp.H } : { x: 0, y: 0, w: comp.W, h: comp.H };
+  switch (style.layout) {
+    case 'compare':
+      return 2;
+    case 'stack':
+      return 3;
+    case 'bento':
+      return bentoCells(region, Math.min(comp.W, comp.H), split ? comp.tiles : undefined).length;
+    case 'single':
+      // a top or bottom text only takes height, so every image keeps its card
+      return style.perSlide && split ? slides(textLeft ? region : { x: 0, y: 0, w: comp.W, h: comp.H }, comp.tiles, comp.H).length : 1;
+    default:
+      return 1;
+  }
 }
 
 /** Render options that follow from a composition (split posts keep their text in image 1). */
@@ -221,22 +273,30 @@ export class Renderer {
   private placement: Placement | null = null;
   private cursorAt: { x: number; y: number } | null = null;
   private crops = new Map<string, ReturnType<typeof smartCrops>>();
+  private slotQuads: SlotOutline[] = [];
 
   /** Where the main card was placed by the last render (null when there was no capture). */
   get lastPlacement(): Placement | null {
     return this.placement;
   }
 
+  /** Outline of each slot's visible card or cell in the last render, in paint order (back to front). */
+  get lastSlots(): SlotOutline[] {
+    return this.slotQuads;
+  }
+
   get usesWebGL(): boolean {
     return this.warp.webgl;
   }
 
-  private cardFor(src: SourceImage, style: Style): Card {
-    const key = [src.id, style.frame, style.frame === 'iphone' ? 0 : style.radius, getFontEpoch()].join('|');
+  /** The card of an image; `other` = an image in another slot than the main one (its frame follows its shape). */
+  private cardFor(src: SourceImage, style: Style, other = false): Card {
+    const frame = other ? frameForSlot(style.frame, src.w, src.h) : style.frame;
+    const key = [src.id, frame, frame === 'iphone' ? 0 : style.radius, getFontEpoch()].join('|');
     let card = this.cards.get(key);
     if (!card) {
       if (this.cards.size > 8) this.cards.clear();
-      card = buildCard(src, style.frame, style.radius, this.warp.maxTexture);
+      card = buildCard(src, frame, style.radius, this.warp.maxTexture);
       this.cards.set(key, card);
     }
     return card;
@@ -297,8 +357,9 @@ export class Renderer {
         style.shadow, style.radius, style.frame, getFontEpoch(),
         style.layout === 'zoom' ? [style.focusX, style.focusY] : 0,
         style.layout === 'cursor' ? [style.cursorX, style.cursorY] : 0,
-        style.layout === 'compare' ? [opts.second?.id ?? 0, opts.tiles ?? 0] : 0,
-        style.layout === 'stack' ? (opts.extra ?? []).map((e) => e.id) : 0,
+        slotsOf(src, opts).map((s) => s.id),
+        style.layout === 'single' && style.perSlide ? opts.tiles ?? 0 : 0,
+        style.layout === 'compare' ? opts.tiles ?? 0 : 0,
         style.layout === 'bento' ? [bentoCaptions(style), opts.tiles ?? 0, src.topDark] : 0,
       ]);
       if (layerKey !== this.layerKey || !this.layer || !this.raw) {
@@ -309,12 +370,15 @@ export class Renderer {
         l.setTransform(1, 0, 0, 1, 0, 0);
         l.clearRect(0, 0, W, H);
         this.cursorAt = null;
+        this.slotQuads = [];
         this.buildLayer(l, W, H, region, style, src, opts, u);
       }
       ctx.drawImage(this.layer, 0, 0);
       if (style.layout === 'cursor' && this.cursorAt) drawCursor(ctx, this.cursorAt.x, this.cursorAt.y, Math.min(W, H), t);
     } else {
       this.placement = null;
+      this.slotQuads = [];
+      this.layerKey = '';
     }
 
     text?.draw(ctx);
@@ -339,6 +403,26 @@ export class Renderer {
     const tilt = tiltOf(style);
     if (style.layout === 'compare') return this.layerCompare(l, W, H, region, style, src, opts, u);
     if (style.layout === 'bento') return this.layerBento(l, W, H, region, style, src, opts, u);
+    const slots = slotsOf(src, opts);
+
+    if (style.layout === 'single' && style.perSlide && opts.tiles && opts.tiles.length > 1) {
+      const list = slides(region, opts.tiles.map((t) => ({ x: t.x * W, w: t.w * W })), H);
+      list.forEach((sl, i) => {
+        const img = slots[i] ?? src;
+        const c = this.cardFor(img, style, img.id !== src.id);
+        const box = placeInSlide(sl, c.w, c.h, style);
+        if (i === 0) this.placement = { W, H, region: sl.room, box, tilt, cardW: c.w, cardH: c.h };
+        // each post image is self-contained: a card that bleeds is cut at its own image's edge
+        l.save();
+        l.beginPath();
+        l.rect(sl.full.x, sl.full.y, sl.full.w, sl.full.h);
+        l.clip();
+        this.shadowed(l, this.warped(c, box, tilt), k, u, W, H);
+        l.restore();
+        this.slotQuads.push({ index: i, quad: cardQuad(box, tilt) });
+      });
+      if (list.length) return;
+    }
 
     const card = this.cardFor(src, style);
     const m: CardMetrics = { ...cardMetrics(src.w, src.h, style.frame, this.warp.maxTexture), w: card.w, h: card.h };
@@ -346,9 +430,11 @@ export class Renderer {
     this.placement = { W, H, region, box, tilt, cardW: card.w, cardH: card.h };
 
     if (style.layout === 'stack') {
-      const imgs = [opts.extra?.[1] ?? opts.extra?.[0] ?? src, opts.extra?.[0] ?? src, src];
+      // paint order: slot 2 (back), slot 1, slot 0 (front)
       stackCards(box, tilt).forEach((sc, i) => {
-        const c = i === 2 ? card : this.cardFor(imgs[i], style);
+        const slot = 2 - i;
+        const img = slots[slot] ?? src;
+        const c = slot === 0 ? card : this.cardFor(img, style, img.id !== src.id);
         // a different image keeps its own shape, fitted to the front card's box
         const s = Math.min(sc.box.cw / c.w, sc.box.ch / c.h);
         const b = { ...sc.box, cw: c.w * s, ch: c.h * s };
@@ -362,11 +448,13 @@ export class Renderer {
           r.restore();
         }
         this.shadowed(l, raw, k * (sc.depth ? 0.75 : 1), u, W, H);
+        this.slotQuads.push({ index: slot, quad: cardQuad(b, sc.tilt) });
       });
       return;
     }
 
     this.shadowed(l, this.warped(card, box, tilt), k, u, W, H);
+    this.slotQuads.push({ index: 0, quad: cardQuad(box, tilt) });
     if (style.layout === 'zoom') {
       const L = loupeGeometry(W, H, region, box, tilt, m, src.w, style.focusX, style.focusY);
       this.drawLoupe(l, L, src, style.focusX, style.focusY, Math.min(W, H));
@@ -451,8 +539,9 @@ export class Renderer {
 
   private layerCompare(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
     const unit = Math.min(W, H);
-    const before = opts.second ?? greyCopy(src);
-    const a = this.cardFor(before, style);
+    const slots = slotsOf(src, opts);
+    const before = slots[1] && slots[1].id !== src.id ? slots[1] : greyCopy(src);
+    const a = this.cardFor(before, style, !!slots[1] && before === slots[1]);
     const b = this.cardFor(src, style);
     // an even split (2 or 4 images): cut at the middle seam, "Avant" on one half, "Après" on the other.
     // An odd split keeps the panorama look (cards drawn across the seams, like the other scenes).
@@ -481,7 +570,8 @@ export class Renderer {
       const box = P.boxes[i];
       const card = i ? b : a;
       const s = box.cw / card.w;
-      const m = cardMetrics(i ? src.w : before.w, i ? src.h : before.h, style.frame, this.warp.maxTexture);
+      const frame = !i && !!slots[1] && before === slots[1] ? frameForSlot(style.frame, before.w, before.h) : style.frame;
+      const m = cardMetrics(i ? src.w : before.w, i ? src.h : before.h, frame, this.warp.maxTexture);
       const inset = Math.max(fs * 0.7, box.cw * 0.03);
       pill(l, box.cx - box.cw / 2 + inset, box.cy - box.ch / 2 + m.inner.y * s + inset, label, fs, bg, ink, box.cw - inset * 2);
     };
@@ -516,6 +606,8 @@ export class Renderer {
     l.stroke();
     l.restore();
     this.placement = { W, H, region, box: P.boxes[1], tilt: { rotX: 0, rotY: 0, rotZ: 0 }, cardW: b.w, cardH: b.h };
+    const flat = (bx: CardBox) => rectQuad({ x: bx.cx - bx.cw / 2, y: bx.cy - bx.ch / 2, w: bx.cw, h: bx.ch });
+    this.slotQuads = [{ index: 1, quad: flat(P.boxes[0]) }, { index: 0, quad: flat(P.boxes[1]) }];
   }
 
   private layerBento(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
@@ -539,7 +631,23 @@ export class Renderer {
     const k = style.shadow / 100;
     const fs = Math.max(10, unit * 0.022);
     const paper = src.topDark ? '#141417' : '#ffffff';
-    const draw = (cell: BentoCell) => {
+    const slots = slotsOf(src, opts);
+    // a cell given its own image shows the most detailed cover-crop of it
+    const ownCrop = (img: SourceImage, cell: BentoCell) => {
+      const ck = [img.id, (cell.w / cell.h).toFixed(2), 'own'].join('|');
+      let hit = this.crops.get(ck);
+      if (!hit) {
+        const gw = 48;
+        const gh = Math.max(8, Math.min(200, Math.round((gw * img.h) / img.w)));
+        const lum = sourceLum(img.canvas, gw, gh) ?? new Float32Array(gw * gh);
+        hit = smartCrops(lum, gw, gh, img.w / img.h, [cell.w / cell.h], 1);
+        if (this.crops.size > 16) this.crops.clear();
+        this.crops.set(ck, hit);
+      }
+      return hit[0];
+    };
+    const draw = (cell: BentoCell, index: number) => {
+      const own = index > 0 && slots[index] && slots[index].id !== src.id ? slots[index] : null;
       l.save();
       roundRectPath(l, cell.x, cell.y, cell.w, cell.h, radius);
       if (k > 0) {
@@ -555,7 +663,10 @@ export class Renderer {
       l.clip();
       l.imageSmoothingEnabled = true;
       l.imageSmoothingQuality = 'high';
-      if (cell.kind === 'whole') {
+      if (own) {
+        const c = ownCrop(own, cell);
+        l.drawImage(own.canvas, c.x * own.w, c.y * own.h, c.w * own.w, c.h * own.h, cell.x, cell.y, cell.w, cell.h);
+      } else if (cell.kind === 'whole') {
         // the screenshot from its top-left corner (where a product says who it is), covering the cell
         const s = Math.max(cell.w / src.w, cell.h / src.h);
         l.drawImage(src.canvas, cell.x, cell.y, src.w * s, src.h * s);
@@ -575,6 +686,7 @@ export class Renderer {
       }
     };
     cells.forEach(draw);
+    this.slotQuads = cells.map((c, index) => ({ index, quad: rectQuad(c) }));
     const whole = cells.find((c) => c.kind === 'whole') ?? cells[0];
     this.placement = {
       W, H, region,

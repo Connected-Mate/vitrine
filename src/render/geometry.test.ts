@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bentoCells, cardMetrics, cardToScreenUv, comparePanels, loupeGeometry, placeCard, projectShot, screenToCardUv, smartCrops, stackCards, unprojector } from './geometry';
+import { bentoCells, cardMetrics, cardQuad, frameForSlot, placeInSlide, rectQuad, slides, cardToScreenUv, comparePanels, loupeGeometry, placeCard, projectShot, screenToCardUv, smartCrops, stackCards, unprojector } from './geometry';
 import { projector } from './warp';
-import { renderOptsFor, scenePoints, shotPointAt } from './renderer';
+import { renderOptsFor, scenePoints, shotPointAt, slotCount } from './renderer';
 import { DEFAULT_STYLE, applyScene } from '../core/state';
 
 const inside = (r: { x: number; y: number; w: number; h: number }, o: { x: number; y: number; w: number; h: number }, eps = 0.5) =>
@@ -94,7 +94,7 @@ describe('pile', () => {
 
 describe('bento', () => {
   const region = (W: number, H: number) => ({ x: 0, y: 0, w: W, h: H });
-  for (const [W, H, n] of [[1600, 900, 3], [1080, 1080, 4], [1080, 1920, 3]] as const) {
+  for (const [W, H, n] of [[1600, 900, 3], [1080, 1080, 3], [1080, 1920, 3]] as const) {
     it(`${W}x${H}: ${n} cells inside the visual, one whole, no overlap`, () => {
       const cells = bentoCells(region(W, H), Math.min(W, H));
       expect(cells.length).toBe(n);
@@ -159,5 +159,69 @@ describe('scene points (handles)', () => {
     const style = applyScene(DEFAULT_STYLE, 'curseur', false);
     const p = shotPointAt(style, 1600, 900, src, -5000, 99999);
     expect(p).toEqual({ x: 0, y: 1 });
+  });
+});
+
+describe('image slots', () => {
+  const single = { W: 1600, H: 900, tiles: [{ x: 0, w: 1600 }] };
+  const split = (n: number, w = 1080, h = 1440, gap = 20) => ({ W: n * w + (n - 1) * gap, H: h, tiles: Array.from({ length: n }, (_, i) => ({ x: i * (w + gap), w })) });
+  const st = (id: string, extra = {}) => ({ ...applyScene(DEFAULT_STYLE, id, false), ...extra });
+  it('slot count per scene', () => {
+    expect(slotCount(st('inclinee'), single)).toBe(1);
+    expect(slotCount(st('gros-plan'), single)).toBe(1);
+    expect(slotCount(st('curseur'), single)).toBe(1);
+    expect(slotCount(st('rognage'), single)).toBe(1);
+    expect(slotCount(st('avant-apres'), single)).toBe(2);
+    expect(slotCount(st('pile'), single)).toBe(3);
+    expect(slotCount(st('bento'), single)).toBe(3);
+    expect(slotCount(st('bento'), { W: 1080, H: 1080, tiles: [{ x: 0, w: 1080 }] })).toBe(3);
+    expect(slotCount(st('bento'), split(3))).toBe(5);
+    // perSlide only matters for one card on a split post
+    expect(slotCount(st('flottante', { perSlide: true }), single)).toBe(1);
+    expect(slotCount(st('flottante', { perSlide: true }), split(2))).toBe(2);
+    expect(slotCount(st('flottante', { perSlide: false }), split(2))).toBe(1);
+    expect(slotCount(st('pile', { perSlide: true }), split(2))).toBe(3);
+  });
+  it('a left-hand text fills the first image of a split: one card less', () => {
+    const textLeft = { textOn: true, textPos: 'left' as const, headline: 'Titre' };
+    expect(slotCount(st('flottante', { perSlide: true, ...textLeft }), split(3))).toBe(2);
+    expect(slotCount(st('bento', textLeft), split(3))).toBe(3);
+    const textTop = { textOn: true, textPos: 'top' as const, headline: 'Titre' };
+    expect(slotCount(st('flottante', { perSlide: true, ...textTop }), split(3))).toBe(3);
+    // text switched on but empty: nothing is drawn, nothing is taken
+    expect(slotCount(st('flottante', { perSlide: true, textOn: true, textPos: 'left', headline: '', subline: '', badge: '' }), split(3))).toBe(3);
+  });
+  it('one card per image: each centred in its own image, same size rules', () => {
+    const c = split(2);
+    const list = slides({ x: 0, y: 0, w: c.W, h: c.H }, c.tiles, c.H);
+    expect(list.map((s) => s.tile)).toEqual([0, 1]);
+    const style = st('flottante');
+    const boxes = list.map((s) => placeInSlide(s, 1600, 1000, style));
+    boxes.forEach((b, i) => {
+      expect(b.cx).toBeCloseTo(c.tiles[i].x + c.tiles[i].w / 2, 6);
+      expect(b.cx - b.cw / 2).toBeGreaterThanOrEqual(c.tiles[i].x);
+      expect(b.cx + b.cw / 2).toBeLessThanOrEqual(c.tiles[i].x + c.tiles[i].w);
+    });
+    expect(boxes[0].cw).toBeCloseTo(boxes[1].cw, 6);
+    // same as placing the card in a visual the size of one image
+    const alone = placeCard(1080, 1440, { x: 0, y: 0, w: 1080, h: 1440 }, 1600, 1000, style);
+    expect(boxes[1].cw).toBeCloseTo(alone.cw, 6);
+    expect(boxes[1].cx - c.tiles[1].x).toBeCloseTo(alone.cx, 6);
+  });
+  it('a capture in another slot gets the frame of its shape', () => {
+    expect(frameForSlot('macos', 1170, 2532)).toBe('iphone');
+    expect(frameForSlot('iphone', 1600, 1000)).toBe('macos');
+    expect(frameForSlot('browser', 1600, 1000)).toBe('browser');
+    expect(frameForSlot('none', 1170, 2532)).toBe('none');
+  });
+  it('slot outlines: tilted card corners match the projector, flat cells are rectangles', () => {
+    const box = { cx: 500, cy: 400, cw: 600, ch: 380 };
+    const tilt = { rotX: 16, rotY: 20, rotZ: -16 };
+    const q = cardQuad(box, tilt);
+    const map = projector(box.cx, box.cy, box.cw, box.ch, tilt);
+    expect(q).toHaveLength(4);
+    expect(q[2].x).toBeCloseTo(map(1, 1).x, 9);
+    expect(q[3].y).toBeCloseTo(map(0, 1).y, 9);
+    expect(cardQuad(box, { rotX: 0, rotY: 0, rotZ: 0 })).toEqual(rectQuad({ x: 200, y: 210, w: 600, h: 380 }));
   });
 });

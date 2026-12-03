@@ -33,6 +33,9 @@ describe('sanitize new style fields', () => {
     const old = sanitize({ style: { zoom: 120 } }).style;
     expect(old.layout).toBe('single');
     expect(old.transparent).toBe(false);
+    expect(old.perSlide).toBe(false);
+    expect(sanitize({ style: { perSlide: true } }).style.perSlide).toBe(true);
+    expect(sanitize({ style: { perSlide: 'oui' } }).style.perSlide).toBe(false);
     expect([old.focusX, old.focusY, old.cursorX, old.cursorY].every((v) => v >= 0 && v <= 1)).toBe(true);
   });
   it('clamps and rejects junk', () => {

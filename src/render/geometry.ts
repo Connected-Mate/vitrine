@@ -291,24 +291,19 @@ export function bentoCells(region: Rect, unit: number, cols?: { x: number; w: nu
     });
     return out;
   }
+  // always three cells (one slot each): the big one beside or above two details
   const r = inset(region);
   const a = r.w / r.h;
-  if (a > 1.25) {
+  if (a >= 1) {
     const bw = (r.w - g) * 0.58, sw = r.w - g - bw, sh = (r.h - g) / 2;
     add({ x: r.x, y: r.y, w: bw, h: r.h }, 'whole');
     add({ x: r.x + bw + g, y: r.y, w: sw, h: sh }, 'crop');
     add({ x: r.x + bw + g, y: r.y + sh + g, w: sw, h: sh }, 'crop');
-  } else if (a < 0.8) {
+  } else {
     const bh = (r.h - g) * 0.58, sh = r.h - g - bh, sw = (r.w - g) / 2;
     add({ x: r.x, y: r.y, w: r.w, h: bh }, 'whole');
     add({ x: r.x, y: r.y + bh + g, w: sw, h: sh }, 'crop');
     add({ x: r.x + sw + g, y: r.y + bh + g, w: sw, h: sh }, 'crop');
-  } else {
-    const w = (r.w - g) / 2, h = (r.h - g) / 2;
-    add({ x: r.x, y: r.y, w, h }, 'whole');
-    add({ x: r.x + w + g, y: r.y, w, h }, 'crop');
-    add({ x: r.x, y: r.y + h + g, w, h }, 'crop');
-    add({ x: r.x + w + g, y: r.y + h + g, w, h }, 'crop');
   }
   return out;
 }
@@ -361,6 +356,55 @@ export function smartCrops(lum: ArrayLike<number>, gw: number, gh: number, imgAs
     picked.push(best ?? { x: (1 - w) / 2, y: (1 - h) / 2, w, h });
   }
   return picked;
+}
+
+/* ------------------------------------------------------------ slots */
+
+/**
+ * Frame for an image placed in another slot: a tall capture gets a phone, a wide one never does
+ * (the same rule as choosing a scene with a tall capture). No frame stays no frame.
+ */
+export function frameForSlot(frame: FrameKind, w: number, h: number): FrameKind {
+  if (frame === 'none') return 'none';
+  if (h / w > 1.35) return 'iphone';
+  return frame === 'iphone' ? 'macos' : frame;
+}
+
+export type Quad = { x: number; y: number }[];
+
+/** Outline of a tilted card (the box given to the projector), corners clockwise from top-left. */
+export function cardQuad(box: CardBox, tilt: Tilt): Quad {
+  const map = projector(box.cx, box.cy, box.cw, box.ch, tilt);
+  return [map(0, 0), map(1, 0), map(1, 1), map(0, 1)].map((p) => ({ x: p.x, y: p.y }));
+}
+
+export function rectQuad(r: Rect): Quad {
+  return [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
+}
+
+export interface Slide {
+  /** Index of the image of the split post. */
+  tile: number;
+  /** The whole image, and the part of it left for a card once the text has its place. */
+  full: Rect;
+  room: Rect;
+}
+
+/** "One card per image": the images of a split post that have room for a card (the text may fill the first one). */
+export function slides(region: Rect, cols: { x: number; w: number }[], H: number): Slide[] {
+  const out: Slide[] = [];
+  cols.forEach((c, tile) => {
+    const x0 = Math.max(c.x, region.x), x1 = Math.min(c.x + c.w, region.x + region.w);
+    const y0 = Math.max(0, region.y), y1 = Math.min(H, region.y + region.h);
+    if (x1 - x0 > c.w * 0.3 && y1 - y0 > H * 0.2) out.push({ tile, full: { x: c.x, y: 0, w: c.w, h: H }, room: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } });
+  });
+  return out;
+}
+
+/** A card placed in its own image of a split post, with the same zoom and offset rules as a whole visual. */
+export function placeInSlide(s: Slide, cardW: number, cardH: number, style: Pick<Style, 'fit' | 'zoom' | 'posX' | 'posY'>): CardBox {
+  const b = placeCard(s.full.w, s.full.h, { ...s.room, x: s.room.x - s.full.x, y: s.room.y - s.full.y }, cardW, cardH, style);
+  return { ...b, cx: b.cx + s.full.x, cy: b.cy + s.full.y };
 }
 
 /* ------------------------------------------------------------ cursor */
