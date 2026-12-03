@@ -1,0 +1,24 @@
+# Vitrine
+
+> Vitrine turns a screenshot into ready-to-post social visuals (X, LinkedIn, Instagram, Threads, Product Hunt, Open Graph…) entirely in the browser. Agents can drive it through WebMCP tools (document.modelContext) or, from any browser they control, through the same tools on `window.vitrine` (async functions returning JSON). Interface in French; tool names in English; errors in French and English.
+
+Start with `list_formats` and `list_scenes`, ask the person for the screenshot and the goal (network, message), then `load_image` → `set_format` → `set_scene` → `set_text` → `set_style` → `render({ max_width: 800 })` to look at the result, propose 2–3 versions, and finish with `export_all({ download: true })`. Nothing is uploaded anywhere: images stay in the browser.
+
+## Docs
+
+- [Agent guide (FR/EN)](https://connected-mate.github.io/vitrine/agents.md): tools, parameters, ranges, recommended flow, Playwright example, limits
+- [App](https://connected-mate.github.io/vitrine/): the page to open; `window.vitrine.help()` lists the tools, `window.vitrine.tools` gives their JSON schemas
+
+## Tools
+
+- list_formats(network?): every format with id, network, pixel size, number of images (split carousels)
+- list_scenes(): scene presets, backgrounds and their palettes, frames
+- load_image({data_url | base64 + mime_type | url, name?}): the screenshot to showcase (PNG/JPG/WebP, ≤ 80 MB)
+- set_format({format, select_only?}), set_scene({scene}), set_style({tilt_x, tilt_y, tilt_z, zoom, position_x, position_y, fit, shadow, radius, frame, background, palette, intensity, grain, text_visible, text_position})
+- set_text({headline?, subline?, badge?, caption?, show_text?})
+- get_state(), render({format?, type?, max_width?}) → PNG data URLs (one per image for splits), export_all({formats?, type?, download?, include_data?})
+- suggest_caption_limits({text?, network?}): X 280 weighted, LinkedIn 3000, Instagram 2200, text shown before "more"
+
+## Optional
+
+- [WebMCP draft (W3C Web Machine Learning CG)](https://webmachinelearning.github.io/webmcp/)

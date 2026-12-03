@@ -1,0 +1,133 @@
+.wrap {
+  position: relative;
+}
+
+.pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 288px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface, #fff);
+  box-shadow: var(--lift), 0 16px 40px -16px rgba(0, 0, 0, 0.22);
+  font: 400 13px/18px Geist, sans-serif;
+  color: var(--text);
+  animation: rise 0.14s ease-out both;
+}
+
+.title {
+  margin: 0 0 4px;
+  font: 600 14px/20px Geist, sans-serif;
+  letter-spacing: -0.1px;
+  color: var(--fg);
+}
+
+.lead {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.logo {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--subtle, #f7f7f7);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--fg);
+}
+
+.mono {
+  font: 600 9.5px/1 Geist, sans-serif;
+  letter-spacing: 0.2px;
+}
+
+.copy {
+  width: 100%;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--fg);
+  color: #fff;
+  font: 500 13px/18px Geist, sans-serif;
+  transition: background 0.15s ease-out, transform 0.1s ease-out;
+}
+.copy:hover {
+  background: #2a2a2a;
+}
+.copy:active {
+  transform: scale(0.98);
+}
+.copy:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.copy[data-state='ok'] {
+  background: oklch(0.52 0.14 150);
+}
+.copy[data-state='fail'] {
+  background: var(--danger);
+}
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.status i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 4.5px;
+  border-radius: 50%;
+  background: #b8b8b8;
+}
+.status[data-active='true'] i {
+  background: oklch(0.65 0.17 150);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .status[data-active='true'] i {
+    animation: none;
+  }
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
