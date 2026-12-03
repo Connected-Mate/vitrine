@@ -4,4 +4,4 @@ set -e
 cd "$(dirname "$0")/.."
 [ -d node_modules ] || npm install
 echo "Vitrine : http://127.0.0.1:4871  (Ctrl+C pour arrêter)"
-exec npm run dev
+exec npx vite --host 127.0.0.1 --port 4871 --strictPort --bypass-lock
