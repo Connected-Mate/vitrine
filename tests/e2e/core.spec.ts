@@ -220,8 +220,8 @@ test('keyboard: formats and scenes are reachable and labelled', async ({ page })
   await page.locator('[data-format="x-single"]').focus();
   await page.keyboard.press('Tab'); // next format
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-format="x-portrait"]')).toHaveAttribute('aria-pressed', 'true');
-  const outline = await page.locator('[data-format="x-portrait"]').evaluate((el) => getComputedStyle(el).outlineStyle);
+  await expect(page.locator('[data-format="x-square"]')).toHaveAttribute('aria-pressed', 'true');
+  const outline = await page.locator('[data-format="x-square"]').evaluate((el) => getComputedStyle(el).outlineStyle);
   expect(outline).not.toBe('none');
   for (const el of await page.locator('button, input, textarea').all()) {
     const name = await el.evaluate((n) => n.getAttribute('aria-label') || n.textContent?.trim() || (n.closest('label')?.textContent ?? '').trim() || n.getAttribute('title') || (n as HTMLInputElement).type === 'file');

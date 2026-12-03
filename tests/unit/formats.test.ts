@@ -9,6 +9,7 @@ import { LOGO_PATHS } from '../../src/ui/logos/paths';
 /** id → [width, height, images] of ONE exported image. */
 const expected: Record<string, [number, number, number?]> = {
   'x-single': [1600, 900],
+  'x-square': [1080, 1080],
   'x-portrait': [1080, 1350],
   'x-split-2': [1260, 1071, 2],
   'x-split-2-tall': [1080, 1350, 2],
@@ -25,7 +26,10 @@ const expected: Record<string, [number, number, number?]> = {
   'linkedin-landscape': [1200, 627],
   'linkedin-portrait': [1080, 1350],
   'linkedin-carousel': [1080, 1350, 3],
+  'threads-square': [1080, 1080],
   'threads-portrait': [1080, 1350],
+  'facebook-square': [1080, 1080],
+  'bluesky-square': [1080, 1080],
   'facebook-portrait': [1080, 1350],
   'bluesky-landscape': [1200, 675],
   'mastodon-square': [1280, 1280],

@@ -78,29 +78,33 @@ export const NETWORKS: Network[] = [
  * picture to its right. In a grid, slide 2 → 3 would jump back to the left edge.
  */
 export const FORMATS: Format[] = [
-  { id: 'x-single', network: 'x', name: 'Image 16:9', w: 1600, h: 900 },
+  { id: 'x-single', network: 'x', name: 'Paysage 16:9', w: 1600, h: 900 },
+  { id: 'x-square', network: 'x', name: 'Carré 1:1', w: 1080, h: 1080 },
   { id: 'x-portrait', network: 'x', name: 'Portrait 4:5', w: 1080, h: 1350 },
   { id: 'x-split-2', network: 'x', name: 'Carrousel en 2', w: 1260, h: 1071, split: 2, splitKind: 'carousel' },
-  { id: 'x-split-2-tall', network: 'x', name: 'Carrousel en 2, haut', w: 1080, h: 1350, split: 2, splitKind: 'carousel' },
+  { id: 'x-split-2-tall', network: 'x', name: 'Carrousel en 2 portraits', w: 1080, h: 1350, split: 2, splitKind: 'carousel' },
   { id: 'x-split-3', network: 'x', name: 'Carrousel en 3', w: 1080, h: 1440, split: 3, splitKind: 'carousel' },
   { id: 'x-split-4', network: 'x', name: 'Carrousel en 4 (étapes)', w: 1080, h: 1440, split: 4, splitKind: 'carousel' },
 
+  { id: 'instagram-square', network: 'instagram', name: 'Carré', w: 1080, h: 1080 },
   { id: 'instagram-portrait', network: 'instagram', name: 'Portrait 4:5', w: 1080, h: 1350 },
   { id: 'instagram-tall', network: 'instagram', name: 'Portrait 3:4', w: 1080, h: 1440 },
-  { id: 'instagram-square', network: 'instagram', name: 'Carré', w: 1080, h: 1080 },
   { id: 'instagram-story', network: 'instagram', name: 'Story / Reel', w: 1080, h: 1920, safe: { top: 250, bottom: 420 } },
   { id: 'instagram-split-2', network: 'instagram', name: 'Panorama en 2', w: 1080, h: 1350, split: 2, splitKind: 'panorama' },
   { id: 'instagram-split-3', network: 'instagram', name: 'Panorama en 3', w: 1080, h: 1350, split: 3, splitKind: 'panorama' },
   { id: 'instagram-split-4', network: 'instagram', name: 'Panorama en 4', w: 1080, h: 1350, split: 4, splitKind: 'panorama' },
 
+  { id: 'linkedin-landscape', network: 'linkedin', name: 'Paysage (lien)', w: 1200, h: 627 },
   { id: 'linkedin-square', network: 'linkedin', name: 'Carré', w: 1200, h: 1200 },
-  { id: 'linkedin-landscape', network: 'linkedin', name: 'Lien', w: 1200, h: 627 },
   { id: 'linkedin-portrait', network: 'linkedin', name: 'Portrait 4:5', w: 1080, h: 1350 },
   { id: 'linkedin-carousel', network: 'linkedin', name: 'Carrousel (document)', w: 1080, h: 1350, split: 3, splitKind: 'document' },
 
+  { id: 'threads-square', network: 'threads', name: 'Carré', w: 1080, h: 1080 },
   { id: 'threads-portrait', network: 'threads', name: 'Portrait 4:5', w: 1080, h: 1350 },
+  { id: 'facebook-square', network: 'facebook', name: 'Carré', w: 1080, h: 1080 },
   { id: 'facebook-portrait', network: 'facebook', name: 'Portrait 4:5', w: 1080, h: 1350 },
   { id: 'bluesky-landscape', network: 'bluesky', name: 'Paysage 16:9', w: 1200, h: 675 },
+  { id: 'bluesky-square', network: 'bluesky', name: 'Carré', w: 1080, h: 1080 },
   { id: 'mastodon-square', network: 'mastodon', name: 'Carré', w: 1280, h: 1280 },
   { id: 'youtube-thumbnail', network: 'youtube', name: 'Miniature', w: 1280, h: 720 },
   { id: 'product-hunt', network: 'producthunt', name: 'Galerie', w: 1270, h: 760 },
