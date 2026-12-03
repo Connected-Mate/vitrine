@@ -13,6 +13,7 @@ import { RightPanel, type BusyKind } from './ui/RightPanel';
 import { Stage, type Clock } from './ui/Stage';
 import { FeedView } from './ui/FeedView';
 import { Icon } from './ui/controls';
+import { AgentButton } from './agent/AgentButton';
 
 interface Toast {
   id: number;
@@ -369,6 +370,7 @@ export default function App() {
             </div>
           </div>
           <div className="toolbar-end">
+            <AgentButton state={p} setState={setP} image={current} openFiles={openFiles} />
             <div className="pill">
               <button
                 type="button"
