@@ -4,7 +4,8 @@ import type { FeedTheme, Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { renderOptsFor, type Renderer } from '../render/renderer';
 import { makeCanvas } from '../render/util';
-import { Feed, type FeedImage } from './Feed';
+import { FeedPreview } from '../feed/FeedPreview';
+import { InstagramFeed, type FeedImage } from './Feed';
 import type { Clock } from './Stage';
 
 interface FeedViewProps {
@@ -62,13 +63,19 @@ export function FeedView({ format, network, comp, style, src, renderer, clock, c
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  const note =
-    format.network === 'web' ? 'Aperçu générique : le lien partagé dans un post X.' : format.id === 'instagram-story' ? undefined : undefined;
+  const note = format.network === 'web' ? 'Aperçu générique : l’image partagée dans un post X.' : undefined;
 
   return (
     <div className={`feed-scroll theme-${theme}`} data-testid="feed-view">
       {images.length > 0 ? (
-        <Feed network={network} story={format.id === 'instagram-story'} caption={caption} theme={theme} images={images} note={note} />
+        network === 'instagram' ? (
+          <InstagramFeed story={format.id === 'instagram-story'} caption={caption} theme={theme} images={images} />
+        ) : (
+          <div className="feed-host">
+            <FeedPreview network={network} theme={theme} caption={caption} images={images} />
+            {note && <p className="feed-note">{note}</p>}
+          </div>
+        )
       ) : (
         <p className="feed-loading">Préparation de l’aperçu…</p>
       )}
