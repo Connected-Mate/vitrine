@@ -1721,3 +1721,23 @@ kbd {
 .list-row:has(.slot-badges) {
   grid-template-columns: minmax(0, 1fr) auto 32px;
 }
+
+/* Discreet link to the presentation pages (served at /vitrine/decouvrir/). */
+.about-link {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 3;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 160ms cubic-bezier(.23, 1, .32, 1), background-color 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.about-link:hover { color: var(--fg); background: rgba(13, 13, 13, 0.05); }
+.about-link:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; color: var(--fg); }
+@media (max-width: 899px) {
+  /* stacked layout: the size line sits at the bottom, so the link goes under the toolbar */
+  .about-link { top: 76px; bottom: auto; right: 12px; }
+}
