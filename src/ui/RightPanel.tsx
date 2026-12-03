@@ -6,6 +6,7 @@ import { type ExportType, type FrameKind, type Style, type TextPos } from '../co
 import { LOOP_SECONDS } from '../scenes/util';
 import { ActionButton, ChoiceRow, ColorField, Icon, Panel, Section, SectionAction, SliderRow, TextRow, ToggleCard } from './controls';
 import { RatioSwatch, shortName } from './LeftPanel';
+import { NetworkLogo } from './logos/NetworkLogo';
 
 export type BusyKind = null | 'one' | 'zip' | 'copy';
 
@@ -20,6 +21,10 @@ interface RightProps {
   onCaption: (v: string) => void;
   exportType: ExportType;
   onExportType: (v: ExportType) => void;
+  exportScale: 1 | 2;
+  onExportScale: (v: 1 | 2) => void;
+  /** Zoom and centre the capture with even margins. */
+  onBalance: () => void;
   compensate: boolean;
   onCompensate: (v: boolean) => void;
   showCompensate: boolean;
@@ -91,11 +96,22 @@ export function RightPanel(p: RightProps) {
           onPercent={(v) => onStyle({ intensity: v })}
         />
       </Section>
+      <ToggleCard
+        label="Fond transparent"
+        description={style.transparent ? (p.exportType === 'jpg' ? 'Le JPG n’a pas de transparence : fond blanc. Choisis PNG.' : 'Seule la capture et son ombre sont exportées (PNG).') : 'Pour poser la capture sur ta propre page.'}
+        checked={style.transparent}
+        onChange={(v) => onStyle({ transparent: v })}
+        testId="transparent-bg"
+      />
 
       <Section title="Position">
         <div className="fields">
           <SliderRow label="Position verticale" value={style.posY} min={-60} max={60} unit="%" reset={0} onChange={(v) => onStyle({ posY: v })} />
           <SliderRow label="Position horizontale" value={style.posX} min={-60} max={60} unit="%" reset={0} onChange={(v) => onStyle({ posX: v })} />
+          <ActionButton icon={<Icon.balance />} onClick={p.onBalance} testId="balance">
+            Équilibrer les marges
+          </ActionButton>
+          <p className="field-hint">Ou directement sur l’image : glisse, molette pour zoomer, Maj + glisser pour incliner, double-clic pour revenir.</p>
         </div>
       </Section>
 
@@ -190,11 +206,12 @@ export function RightPanel(p: RightProps) {
             const on = p.selected.includes(f.id);
             return (
               <li key={f.id} className="list-row check-row" data-selected={false}>
-                <label className="list-row-select">
+                <label className="list-row-select has-logo">
                   <input type="checkbox" checked={on} onChange={() => p.onToggleFormat(f.id)} aria-label={`Inclure ${shortName(f)} dans l’export groupé`} data-format-check={f.id} />
                   <span className="check-box" aria-hidden="true">
                     {on && <Icon.check />}
                   </span>
+                  <NetworkLogo network={f.network} size={12} />
                   <span className="list-row-name">{shortName(f)}</span>
                   <span className="list-row-meta">{sizeLabel(f)}</span>
                 </label>
@@ -216,9 +233,18 @@ export function RightPanel(p: RightProps) {
             ]}
             onChange={p.onExportType}
           />
+          <ChoiceRow
+            label="Taille"
+            value={String(p.exportScale) as '1' | '2'}
+            options={[
+              { value: '1', label: '1×', title: 'La taille demandée par le réseau' },
+              { value: '2', label: '2× net', title: 'Deux fois plus de pixels : plus net sur les écrans Retina' },
+            ]}
+            onChange={(v) => p.onExportScale(v === '2' ? 2 : 1)}
+          />
         </div>
       </Section>
-      {p.showCompensate && <ToggleCard label="Compenser l’écart de X" description="Le visuel reste continu d’une image à l’autre." checked={p.compensate} onChange={p.onCompensate} />}
+      {p.showCompensate && <ToggleCard label="Compenser l’écart de X" description="Carrousel X : l’image suivante continue pile le visuel. Sans effet sur Instagram ni LinkedIn." checked={p.compensate} onChange={p.onCompensate} />}
 
       <section className="code-section" aria-label="Exporter">
         <h2>Exporter</h2>

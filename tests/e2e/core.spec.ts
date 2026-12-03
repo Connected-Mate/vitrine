@@ -2,7 +2,7 @@ import { expect, test, type Download, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { unzipSync } from 'fflate';
 import fs from 'node:fs';
-import { FORMATS, composition } from '../../src/core/formats';
+import { FORMATS, FORMAT_BY_ID, composition } from '../../src/core/formats';
 
 async function bytes(d: Download): Promise<Buffer> {
   const p = await d.path();
@@ -21,6 +21,12 @@ function makePng(w: number, h: number, alpha = 255): Buffer {
     png.data[i * 4 + 3] = alpha;
   }
   return PNG.sync.write(png);
+}
+
+/** Format tiles are filtered by network: show that format's network first, then pick it. */
+async function pickFormat(page: Page, id: string) {
+  await page.locator(`[data-network-filter="${FORMAT_BY_ID[id].network}"]`).click();
+  await page.locator(`[data-format="${id}"]`).click();
 }
 
 async function fresh(page: Page) {
@@ -57,7 +63,7 @@ test('every format exports at its exact pixel size', async ({ page }) => {
   await fresh(page);
   await loadSample(page);
   for (const f of FORMATS) {
-    await page.locator(`[data-format="${f.id}"]`).click();
+    await pickFormat(page, f.id);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-one').click()]);
     const data = await bytes(dl);
     if (f.split) {
@@ -77,14 +83,14 @@ test('every format exports at its exact pixel size', async ({ page }) => {
 test('split images line up: tile 2 starts where the hidden seam ends', async ({ page }) => {
   await fresh(page);
   await loadSample(page);
-  await page.locator('[data-format="x-split-3"]').click();
+  await pickFormat(page, 'x-split-3');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-one').click()]);
   const files = unzipSync(new Uint8Array(await bytes(dl)));
   const a = PNG.sync.read(Buffer.from(files['x-split-3_1.png']));
   const b = PNG.sync.read(Buffer.from(files['x-split-3_2.png']));
   // the two tiles are different crops of one visual, not copies
   expect(Buffer.compare(a.data, b.data)).not.toBe(0);
-  const c = composition(FORMATS.find((f) => f.id === 'x-split-3')!);
+  const c = composition(FORMATS.find((f) => f.id === 'x-split-3')!, true);
   expect(c.gap).toBeGreaterThan(0);
 });
 
@@ -191,16 +197,16 @@ test('feed preview renders for X (dark/light) and LinkedIn', async ({ page }) =>
   await expect(view).toContainText('Un texte de post.');
   await page.getByTestId('feed-theme').click();
   await expect(view).toHaveClass(/theme-light/);
-  await page.locator('[data-format="linkedin-square"]').click();
+  await pickFormat(page, 'linkedin-square');
   await expect(view.locator('[data-network="linkedin"], [aria-label*="LinkedIn"]').first()).toBeVisible();
-  await page.locator('[data-format="x-split-3"]').click();
+  await pickFormat(page, 'x-split-3');
   await expect(view.locator('img')).toHaveCount(3);
 });
 
 test('settings survive a reload', async ({ page }) => {
   await fresh(page);
   await page.locator('[data-scene="arc"]').click();
-  await page.locator('[data-format="open-graph"]').click();
+  await pickFormat(page, 'open-graph');
   await page.getByTestId('caption').fill('gardé');
   await page.waitForTimeout(400);
   await page.reload();
@@ -272,19 +278,17 @@ test('unlinked formats keep their own style; linked share one', async ({ page })
   await page.getByLabel('Zoom : valeur').fill('80');
   await page.getByLabel('Zoom : valeur').press('Enter');
   await expect(zoom).toHaveValue('80');
-  await page.locator('[data-format="open-graph"]').click();
+  await pickFormat(page, 'open-graph');
   await expect(zoom).toHaveValue('150');
-  await page.locator('[data-format="x-single"]').click();
+  await pickFormat(page, 'x-single');
   await expect(zoom).toHaveValue('80');
   await page.getByTestId('link-formats').click();
-  await page.locator('[data-format="open-graph"]').click();
+  await pickFormat(page, 'open-graph');
   await expect(zoom).toHaveValue('80');
 });
 
-test('move mode: dragging the visual moves the capture', async ({ page }) => {
+test('dragging the visual moves the capture, no mode to pick first', async ({ page }) => {
   await fresh(page);
-  await page.getByTestId('mode-move').click();
-  await expect(page.getByTestId('mode-move')).toHaveAttribute('aria-checked', 'true');
   const before = await page.getByRole('slider', { name: 'Position horizontale' }).inputValue();
   const box = (await page.getByTestId('stage-canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

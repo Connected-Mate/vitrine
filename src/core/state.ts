@@ -3,8 +3,11 @@ import type { SceneId } from '../scenes/types';
 
 export type FrameKind = 'none' | 'macos' | 'browser' | 'iphone';
 export type BgKind = SceneId;
-export const BG_IDS: readonly BgKind[] = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels'];
+export const BG_IDS: readonly BgKind[] = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint'];
 export type TextPos = 'auto' | 'left' | 'top' | 'bottom';
+/** How the capture is arranged: one card, card + loupe, before/after, a pile, a bento grid, or a card with a pointer. */
+export type LayoutKind = 'single' | 'zoom' | 'compare' | 'stack' | 'bento' | 'cursor';
+export const LAYOUT_IDS: readonly LayoutKind[] = ['single', 'zoom', 'compare', 'stack', 'bento', 'cursor'];
 
 export interface Style {
   scene: string;
@@ -29,6 +32,15 @@ export interface Style {
   subline: string;
   badge: string;
   textPos: TextPos;
+  layout: LayoutKind;
+  /** Detail shown in the loupe ("Gros plan"), 0..1 of the screenshot. */
+  focusX: number;
+  focusY: number;
+  /** Where the pointer clicks ("Curseur"), 0..1 of the screenshot. */
+  cursorX: number;
+  cursorY: number;
+  /** No background and no grain: the exported PNG keeps its transparency. */
+  transparent: boolean;
 }
 
 export interface Scene {
@@ -38,7 +50,7 @@ export interface Scene {
   preset: Partial<Style>;
 }
 
-const FLAT = { rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, fit: 'fit' as const, textOn: false };
+const FLAT = { layout: 'single' as const, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, fit: 'fit' as const, textOn: false };
 
 export const SCENES: Scene[] = [
   {
@@ -77,6 +89,48 @@ export const SCENES: Scene[] = [
     title: 'Pixels / tramé : fond en trame de pixels',
     preset: { ...FLAT, rotZ: -2, zoom: 96, shadow: 40, radius: 14, frame: 'browser', bg: 'dither-pixels', palette: '', intensity: 60, grain: 0 },
   },
+  {
+    id: 'gros-plan',
+    name: 'Gros plan',
+    title: 'Gros plan : capture réduite et une loupe qui agrandit un détail (déplace le point sur l’aperçu)',
+    preset: { ...FLAT, layout: 'zoom', zoom: 76, posX: -15, shadow: 55, radius: 16, frame: 'macos', bg: 'auto-tint', palette: '', intensity: 55, grain: 8 },
+  },
+  {
+    id: 'avant-apres',
+    name: 'Avant / Après',
+    title: 'Avant / Après : deux panneaux côte à côte (la 2e image, sinon la même capture en gris)',
+    preset: { ...FLAT, layout: 'compare', zoom: 100, shadow: 45, radius: 14, frame: 'none', bg: 'tilted-dots', palette: 'Brume bleue', intensity: 50, grain: 6 },
+  },
+  {
+    id: 'pile',
+    name: 'Pile',
+    title: 'Pile : trois cartes empilées et un peu tournées, celle de devant bien nette',
+    preset: { ...FLAT, layout: 'stack', rotX: 10, rotY: -14, rotZ: -3, zoom: 86, posY: 4, shadow: 70, radius: 18, frame: 'none', bg: 'floating-mesh', palette: 'Pêche', intensity: 55, grain: 12 },
+  },
+  {
+    id: 'bento',
+    name: 'Bento',
+    title: 'Bento : la capture et deux ou trois détails en cases arrondies, sur un fond calme',
+    preset: { ...FLAT, layout: 'bento', zoom: 100, shadow: 35, radius: 16, frame: 'none', bg: 'tilted-dots', palette: 'Craie', intensity: 40, grain: 4 },
+  },
+  {
+    id: 'curseur',
+    name: 'Curseur',
+    title: 'Curseur : une flèche de souris clique sur un point de la capture (déplace-le sur l’aperçu)',
+    preset: { ...FLAT, layout: 'cursor', rotX: 12, rotY: -16, rotZ: 4, zoom: 98, posX: -3, shadow: 65, radius: 18, frame: 'macos', bg: 'floating-mesh', palette: 'Lagune', intensity: 65, grain: 12 },
+  },
+  {
+    id: 'rognage',
+    name: 'Rognage incliné',
+    title: 'Rognage incliné : capture agrandie et penchée qui sort par le coin, fond sombre granuleux',
+    preset: { ...FLAT, rotX: 20, rotY: -15, rotZ: 0, zoom: 140, posX: 20, posY: 24, shadow: 90, radius: 22, frame: 'none', bg: 'tilted-dots', palette: 'Graphite', intensity: 70, grain: 22 },
+  },
+  {
+    id: 'couleur-auto',
+    name: 'Couleur auto',
+    title: 'Couleur auto : fond doux pris dans les couleurs de ta capture',
+    preset: { ...FLAT, zoom: 96, shadow: 55, radius: 16, frame: 'macos', bg: 'auto-tint', palette: 'Auto', intensity: 60, grain: 8 },
+  },
 ];
 
 export const SCENE_BY_ID: Record<string, Scene> = Object.fromEntries(SCENES.map((s) => [s.id, s]));
@@ -102,6 +156,12 @@ export const DEFAULT_STYLE: Style = {
   subline: 'Une phrase qui dit à quoi il sert.',
   badge: '',
   textPos: 'auto',
+  layout: 'single',
+  focusX: 0.3,
+  focusY: 0.3,
+  cursorX: 0.62,
+  cursorY: 0.42,
+  transparent: false,
   ...SCENES[0].preset,
 };
 
@@ -134,6 +194,8 @@ export interface Persisted {
   perFormat: Record<string, Style>;
   /** Background animation speed, in % of normal. */
   speed: number;
+  /** Export at the network's size (1) or twice as many pixels (2). */
+  exportScale: 1 | 2;
 }
 
 export const DEFAULT_PERSISTED: Persisted = {
@@ -144,11 +206,12 @@ export const DEFAULT_PERSISTED: Persisted = {
   view: 'visual',
   feedTheme: 'dark',
   exportType: 'png',
-  compensate: true,
+  compensate: false,
   animate: true,
   linked: true,
   perFormat: {},
   speed: 100,
+  exportScale: 1,
 };
 
 const KEY = 'vitrine:v2';
@@ -186,6 +249,12 @@ function sanitizeStyle(raw: unknown): Style {
     subline: str(s.subline, ds.subline, 200),
     badge: str(s.badge, ds.badge, 60),
     textPos: oneOf(s.textPos, ['auto', 'left', 'top', 'bottom'] as const, ds.textPos),
+    layout: oneOf(s.layout, LAYOUT_IDS, ds.layout),
+    focusX: clampNum(s.focusX, 0, 1, ds.focusX),
+    focusY: clampNum(s.focusY, 0, 1, ds.focusY),
+    cursorX: clampNum(s.cursorX, 0, 1, ds.cursorX),
+    cursorY: clampNum(s.cursorY, 0, 1, ds.cursorY),
+    transparent: typeof s.transparent === 'boolean' ? s.transparent : ds.transparent,
   };
 }
 
@@ -215,6 +284,7 @@ export function sanitize(raw: unknown): Persisted {
     linked: typeof r.linked === 'boolean' ? r.linked : d.linked,
     perFormat,
     speed: clampNum(r.speed, 25, 300, d.speed),
+    exportScale: r.exportScale === 2 ? 2 : 1,
   };
 }
 

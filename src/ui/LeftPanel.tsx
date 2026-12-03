@@ -1,48 +1,27 @@
 import { useEffect, useRef } from 'react';
-import { FORMATS, NETWORK_LABEL, sizeLabel, type Format } from '../core/formats';
 import { applyScene, DEFAULT_STYLE, SCENES, type Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import type { Renderer } from '../render/renderer';
 import { Icon, ListRow, Panel, Section, SectionAction, Tile } from './controls';
+import { FormatPicker } from './logos/FormatPicker';
 
-/** Short names shown on the format tiles. */
-export const FORMAT_SHORT: Record<string, string> = {
-  'x-single': 'X 16:9',
-  'x-portrait': 'X 4:5',
-  'x-split-2': 'X ×2',
-  'x-split-3': 'X ×3',
-  'x-split-4': 'X ×4',
-  'linkedin-square': 'LinkedIn carré',
-  'linkedin-portrait': 'LinkedIn 4:5',
-  'linkedin-landscape': 'LinkedIn lien',
-  'instagram-square': 'Insta carré',
-  'instagram-portrait': 'Insta 4:5',
-  'instagram-story': 'Story',
-  'open-graph': 'Open Graph',
-  'product-hunt': 'Product Hunt',
-};
-
-export const shortName = (f: Format) => FORMAT_SHORT[f.id] ?? `${NETWORK_LABEL[f.network]} ${f.name}`;
-
-/** The format's shape, drawn inside the tile's swatch (one block per image of a split). */
-export function RatioSwatch({ f, fill }: { f: Format; fill: string }) {
-  const n = f.split ?? 1;
-  const maxH = 12;
-  const maxW = 48;
-  const s = Math.min(maxH / f.h, (maxW - (n - 1) * 2) / (n * f.w));
-  const w = Math.max(4, Math.round(f.w * s));
-  const h = Math.max(5, Math.round(f.h * s));
-  return (
-    <span className="ratio">
-      {Array.from({ length: n }, (_, i) => (
-        <i key={i} style={{ width: w, height: h, background: fill }} />
-      ))}
-    </span>
-  );
-}
+// Format names, ratio swatch and picker live in ./logos (re-exported: names stay stable).
+export { FORMAT_SHORT, RatioSwatch, shortName } from './logos/formatLabels';
 
 /** Short scene names for the tiles; the full name stays in the tooltip. */
-const SCENE_SHORT: Record<string, string> = { couches: 'Couches', arc: 'Arc', pixels: 'Pixels' };
+const SCENE_SHORT: Record<string, string> = { couches: 'Couches', arc: 'Arc', pixels: 'Pixels', 'gros-plan': 'Loupe', 'avant-apres': 'Duo', rognage: 'Rognage', 'couleur-auto': 'Couleurs' };
+
+/** Small die for the "Au hasard" button. */
+function DiceIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2.75" y="2.75" width="12.5" height="12.5" rx="3" />
+      <circle cx="6.4" cy="6.4" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="11.6" cy="11.6" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 export interface ImageItem {
   key: string;
@@ -63,7 +42,11 @@ interface LeftProps {
   onSelectImage: (key: string) => void;
   onRemoveImage: (key: string) => void;
   onAddImage: () => void;
+  /** Read an image from the clipboard (the "Coller" button). */
+  onPasteImage?: () => void;
   onCollapse: () => void;
+  /** "Au hasard": another scene, palette and small variations. */
+  onRandom?: () => void;
 }
 
 function Thumb({ src }: { src: SourceImage }) {
@@ -115,22 +98,19 @@ export function LeftPanel(p: LeftProps) {
   return (
     <Panel side="left" title="Mise en page" label="Mise en page : formats, scènes et images" onCollapse={p.onCollapse}>
       <Section title="Format">
-        <div className="tiles" role="group" aria-label="Format">
-          {FORMATS.map((f) => (
-            <Tile
-              key={f.id}
-              name={shortName(f)}
-              pressed={f.id === active}
-              title={`${NETWORK_LABEL[f.network]} · ${f.name} · ${sizeLabel(f)}`}
-              data={{ 'data-format': f.id, 'aria-label': `${shortName(f)}, ${sizeLabel(f)} pixels` }}
-              onClick={() => p.onActivate(f.id)}
-              swatch={<RatioSwatch f={f} fill="rgba(13,13,13,.72)" />}
-            />
-          ))}
-        </div>
+        <FormatPicker active={active} onActivate={p.onActivate} />
       </Section>
 
-      <Section title="Scène">
+      <Section
+        title="Scène"
+        action={
+          p.onRandom && (
+            <button type="button" className="icon-button section-action" aria-label="Au hasard" data-tip="Au hasard" data-testid="randomize" onClick={p.onRandom}>
+              <DiceIcon />
+            </button>
+          )
+        }
+      >
         <div className="tiles" role="group" aria-label="Scène">
           {SCENES.map((s) => (
             <Tile
@@ -166,9 +146,17 @@ export function LeftPanel(p: LeftProps) {
             />
           ))}
         </ol>
-        <p className="list-hint">
-          Glisse ta capture ou <kbd>⌘V</kbd>
-        </p>
+        <div className="list-hint paste-row">
+          <span>
+            Glisse ta capture ou <kbd>⌘V</kbd>
+          </span>
+          {p.onPasteImage && (
+            <button type="button" className="paste-button" onClick={p.onPasteImage} data-testid="paste-image" aria-label="Coller l’image du presse-papier">
+              <Icon.paste />
+              Coller
+            </button>
+          )}
+        </div>
       </Section>
     </Panel>
   );

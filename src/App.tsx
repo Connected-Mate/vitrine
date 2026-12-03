@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format } from './core/formats';
+import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format, hasSeam } from './core/formats';
 import { applyScene, loadPersisted, patchStyle, savePersisted, setLinked, styleFor, type Persisted, type Style } from './core/state';
-import { download, renderFormat, zipFiles, type ExportedFile } from './core/export';
+import { download, renderFormat, scaleComposition, zipFiles, type ExportedFile } from './core/export';
+import { balance, resetGeometry, type Placement } from './core/manipulate';
+import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, imageFromItems, imageSize, readClipboardImage } from './core/clipboard';
 import { firstFile, InputError, loadImageFile } from './core/input';
 import { sourceFromDrawable, type SourceImage } from './render/card';
 import { Renderer, renderOptsFor } from './render/renderer';
@@ -12,6 +14,8 @@ import { LeftPanel, shortName, type ImageItem } from './ui/LeftPanel';
 import { RightPanel, type BusyKind } from './ui/RightPanel';
 import { Stage, type Clock } from './ui/Stage';
 import { FeedView } from './ui/FeedView';
+import { SceneHandles } from './ui/SceneHandles';
+import { randomizeStyle } from './core/random';
 import { Icon } from './ui/controls';
 import { AgentButton } from './agent/AgentButton';
 
@@ -19,6 +23,30 @@ interface Toast {
   id: number;
   kind: 'info' | 'error' | 'ok';
   text: string;
+  action?: { label: string; run: () => void };
+}
+
+/** Clipboard images already offered in this tab, kept across reloads so one image is offered once. */
+function seenClipboard(): Set<string> {
+  const KEY = 'vitrine:clip-seen';
+  let initial: string[] = [];
+  try {
+    initial = JSON.parse(sessionStorage.getItem(KEY) ?? '[]');
+  } catch {
+    /* blocked storage: remember for this page only */
+  }
+  const set = new Set<string>(Array.isArray(initial) ? initial.filter((x) => typeof x === 'string') : []);
+  const add = set.add.bind(set);
+  set.add = (v: string) => {
+    add(v);
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify([...set].slice(-20)));
+    } catch {
+      /* ignore */
+    }
+    return set;
+  };
+  return set;
 }
 
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,7 +64,6 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [dragging, setDragging] = useState(false);
-  const [moveTool, setMoveTool] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [fontEpoch, setFontEpoch] = useState(0);
@@ -45,6 +72,10 @@ export default function App() {
   const captureCount = useRef(0);
   const clock = useRef<Clock>({ t: 2.4, playing: p.animate });
   const proposedOnce = useRef(!firstUse);
+  const placementRef = useRef<Placement | null>(null);
+  /** Clipboard images already offered (or copied from here), so each is suggested once. */
+  const seenClip = useRef(seenClipboard());
+  const ownCopy = useRef<{ w: number; h: number } | null>(null);
 
   // one renderer per job, so their caches do not fight each other
   const stageRenderer = useMemo(() => new Renderer(), []);
@@ -68,17 +99,24 @@ export default function App() {
     };
   }, []);
 
-  const toast = useCallback((kind: Toast['kind'], text: string, ms = 3800) => {
+  const toast = useCallback((kind: Toast['kind'], text: string, ms = 3800, action?: Toast['action']) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, kind, text }]);
+    setToasts((t) => [...t.slice(-2), { id, kind, text, action }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
+    return id;
   }, []);
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const current = images.find((i) => i.key === selectedKey) ?? images[0] ?? SAMPLE;
   const src: SourceImage = current.src;
   const format: Format = FORMAT_BY_ID[p.active] ?? FORMATS[0];
   const comp = useMemo(() => composition(format, p.compensate), [format, p.compensate]);
   const style = styleFor(p, p.active);
+  /** Other images of the list, for scenes that show two or three (Avant / Après, Pile). */
+  const extraOpts = useMemo(() => {
+    const others = images.filter((i) => i.key !== current.key && i.key !== 'exemple').map((i) => i.src);
+    return others.length ? { second: others[0], extra: others.slice(0, 2) } : {};
+  }, [images, current.key]);
   const tall = src.h / src.w > 1.35;
 
   const setStyle = useCallback((patch: Partial<Style>) => setP((s) => patchStyle(s, patch)), []);
@@ -167,6 +205,61 @@ export default function App() {
     return () => window.removeEventListener('paste', onPaste);
   }, [openFiles, toast]);
 
+  // "Coller" button: read the clipboard on a click (works in Chrome and Safari with the click as permission)
+  const pasteFromClipboard = useCallback(async () => {
+    try {
+      const file = await readClipboardImage();
+      seenClip.current.add(await fingerprint(file));
+      await openFiles([file], 'replace');
+    } catch (e) {
+      toast('error', e instanceof ClipboardError ? e.message : CLIPBOARD_MSG.denied, 5200);
+    }
+  }, [openFiles, toast]);
+
+  // On load and each time the page comes back: if reading the clipboard is already allowed
+  // and it holds a new image, offer it (never read silently, never more than once per image).
+  useEffect(() => {
+    let alive = true;
+    let running = false;
+    const check = async () => {
+      if (running || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      running = true;
+      try {
+        if (!(await clipboardReadGranted())) return;
+        const file = await imageFromItems(await navigator.clipboard.read());
+        if (!file || !alive) return;
+        const fp = await fingerprint(file);
+        if (seenClip.current.has(fp)) return;
+        seenClip.current.add(fp);
+        const own = ownCopy.current;
+        if (own) {
+          const sz = await imageSize(file);
+          if (sz && sz.w === own.w && sz.h === own.h) return; // the visual copied from here
+        }
+        const id = toast('info', 'Une image est dans ton presse-papier. L’utiliser ?', 9000, {
+          label: 'Utiliser',
+          run: () => {
+            dismiss(id);
+            void openFiles([file], 'replace');
+          },
+        });
+      } catch {
+        /* nothing readable: stay quiet */
+      } finally {
+        running = false;
+      }
+    };
+    const t = setTimeout(check, 400);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [openFiles, toast, dismiss]);
+
   // drag and drop anywhere on the page
   useEffect(() => {
     let depth = 0;
@@ -192,8 +285,12 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const f = firstFile(e.dataTransfer?.files);
-      if (f) void openFiles([f], 'replace');
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length > 1) void openFiles(files, 'add');
+      else {
+        const f = firstFile(e.dataTransfer?.files);
+        if (f) void openFiles([f], 'replace');
+      }
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragover', over);
@@ -230,9 +327,9 @@ export default function App() {
     async (f: Format): Promise<ExportedFile[]> => {
       // let the button show its busy state before the heavy work
       await new Promise((r) => setTimeout(r, 16));
-      return renderFormat(exportRenderer, f, styleFor(p, f.id), src, clock.current.t, p.compensate, p.exportType);
+      return renderFormat(exportRenderer, f, styleFor(p, f.id), src, clock.current.t, p.compensate, p.exportType, p.exportScale, extraOpts);
     },
-    [exportRenderer, src, p],
+    [exportRenderer, src, p, extraOpts],
   );
 
   const exportOne = useCallback(
@@ -268,15 +365,22 @@ export default function App() {
           toast('error', 'Ce navigateur ne sait pas copier une image. Utilise « Exporter ».');
           return;
         }
+        const big = scaleComposition(comp, p.exportScale);
         const blob = new Promise<Blob>((resolve, reject) => {
-          const c = makeCanvas(comp.W, comp.H);
-          exportRenderer.render(c, style, src, clock.current.t, renderOptsFor(comp));
+          const c = makeCanvas(big.W, big.H);
+          exportRenderer.render(c, style, src, clock.current.t, { ...renderOptsFor(big), ...extraOpts });
           c.toBlob((b) => (b ? resolve(b) : reject(new Error('copy'))), 'image/png');
         });
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        ownCopy.current = { w: big.W, h: big.H };
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        } catch {
+          toast('error', 'Copie refusée par le navigateur. Utilise « Exporter ».');
+          return;
+        }
         toast('ok', comp.tiles.length > 1 ? 'Visuel complet copié (avant découpe).' : 'Image copiée : colle-la où tu veux.');
       }),
-    [guarded, src, comp, style, exportRenderer, toast],
+    [guarded, src, comp, style, exportRenderer, toast, p.exportScale, extraOpts],
   );
 
   const copyCaption = useCallback(async () => {
@@ -289,11 +393,20 @@ export default function App() {
     }
   }, [p.caption, toast]);
 
-  // ⌘⇧E: export the visual; ⌘⇧S: export every chosen format as a ZIP
+  // ⌘⇧E: export the visual; ⌘⇧S: export every chosen format as a ZIP; ⌘C (nothing selected): copy the image
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey) return;
+      if (!(e.metaKey || e.ctrlKey)) return;
       const k = e.key.toLowerCase();
+      if (!e.shiftKey && !e.altKey && k === 'c') {
+        const t = e.target as HTMLElement | null;
+        const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+        if (typing || (window.getSelection()?.toString() ?? '') !== '') return;
+        e.preventDefault();
+        void copyImage();
+        return;
+      }
+      if (!e.shiftKey) return;
       if (k === 'e') {
         e.preventDefault();
         void exportOne();
@@ -304,21 +417,23 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exportOne, exportZip, p.selected.length]);
+  }, [exportOne, exportZip, copyImage, p.selected.length]);
 
   const network = format.network === 'web' ? 'x' : format.network;
   const label = `${NETWORK_LABEL[format.network]} · ${format.name}`;
-  const anySplit = format.split || p.selected.some((id) => FORMAT_BY_ID[id]?.split);
-  const mode: 'play' | 'move' | 'static' = p.animate ? 'play' : moveTool ? 'move' : 'static';
-  const setMode = (m: typeof mode) => {
-    setMoveTool(m === 'move');
-    setP((s) => ({ ...s, animate: m === 'play' }));
-  };
+  const anySplit = hasSeam(format) || p.selected.some((id) => FORMAT_BY_ID[id] && hasSeam(FORMAT_BY_ID[id]));
+  const mode: 'play' | 'static' = p.animate ? 'play' : 'static';
+  const setMode = (m: typeof mode) => setP((s) => ({ ...s, animate: m === 'play' }));
   const MODES: { value: typeof mode; label: string; icon: ReactNode }[] = [
     { value: 'play', label: 'Animer le fond', icon: <Icon.play /> },
-    { value: 'move', label: 'Déplacer la capture à la souris', icon: <Icon.pointer /> },
     { value: 'static', label: 'Image fixe', icon: <Icon.square /> },
   ];
+  const resetPlacement = useCallback(() => setP((s) => patchStyle(s, (st) => ({ ...st, ...resetGeometry(st) }))), []);
+  const autoBalance = useCallback(() => {
+    const pl = placementRef.current;
+    if (!pl) return;
+    setP((s) => patchStyle(s, (st) => ({ ...st, ...balance(pl, st) })));
+  }, []);
 
   return (
     <div className={`app${dragging ? ' is-dragging' : ''}`} data-left={leftOpen} data-right={rightOpen}>
@@ -336,6 +451,8 @@ export default function App() {
           onSelectImage={setSelectedKey}
           onRemoveImage={removeImage}
           onAddImage={() => fileInput.current?.click()}
+          onPasteImage={pasteFromClipboard}
+          onRandom={() => setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)))}
           onCollapse={() => setLeftOpen(false)}
         />
       )}
@@ -423,14 +540,16 @@ export default function App() {
               fontEpoch={fontEpoch}
               inset={[74, 24, 52, 24]}
               label={`Aperçu du visuel ${label}, ${sizeLabel(format)} pixels`}
-              onDrag={
-                mode === 'move'
-                  ? (dx, dy) => setP((s) => patchStyle(s, (st) => ({ ...st, posX: Math.max(-60, Math.min(60, st.posX + dx)), posY: Math.max(-60, Math.min(60, st.posY + dy)) })))
-                  : undefined
-              }
+              renderOpts={extraOpts}
+              onStyle={setStyle}
+              onReset={resetPlacement}
+              placementRef={placementRef}
+              overlay={(g) => <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />}
+              safe={(format as Format & { safe?: { top: number; bottom: number } }).safe}
             />
           ) : (
             <FeedView
+              opts={extraOpts}
               format={format}
               network={network}
               comp={comp}
@@ -442,12 +561,6 @@ export default function App() {
               theme={p.feedTheme}
               fontEpoch={fontEpoch}
             />
-          )}
-
-          {dragging && (
-            <div className="drop-veil" aria-hidden="true">
-              <span>Lâche pour remplacer la capture</span>
-            </div>
           )}
 
           {p.view === 'visual' && (
@@ -490,6 +603,9 @@ export default function App() {
           onCaption={(v) => setP((s) => ({ ...s, caption: v }))}
           exportType={p.exportType}
           onExportType={(v) => setP((s) => ({ ...s, exportType: v }))}
+          exportScale={p.exportScale}
+          onExportScale={(v) => setP((s) => ({ ...s, exportScale: v }))}
+          onBalance={autoBalance}
           compensate={p.compensate}
           onCompensate={(v) => setP((s) => ({ ...s, compensate: v }))}
           showCompensate={!!anySplit}
@@ -504,10 +620,26 @@ export default function App() {
         />
       )}
 
+      {dragging && (
+        <div className="drop-veil" aria-hidden="true">
+          <span>Lâche ton image ici</span>
+        </div>
+      )}
+
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.kind}`} data-testid={`toast-${t.kind}`}>
-            {t.text}
+          <div key={t.id} className={`toast toast-${t.kind}${t.action ? ' has-action' : ''}`} data-testid={`toast-${t.kind}`}>
+            <span>{t.text}</span>
+            {t.action && (
+              <>
+                <button type="button" className="toast-action" onClick={t.action.run} data-testid="toast-action">
+                  {t.action.label}
+                </button>
+                <button type="button" className="toast-close" aria-label="Ignorer" onClick={() => dismiss(t.id)}>
+                  <Icon.close />
+                </button>
+              </>
+            )}
           </div>
         ))}
       </div>

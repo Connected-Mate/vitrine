@@ -1,8 +1,8 @@
 import { zipSync } from 'fflate';
-import { composition, exportFileNames, type Format } from './formats';
+import { composition, exportFileNames, type Composition, type Format } from './formats';
 import type { ExportType, Style } from './state';
 import type { SourceImage } from '../render/card';
-import { renderOptsFor, type Renderer } from '../render/renderer';
+import { renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { makeCanvas } from '../render/util';
 
 export interface ExportedFile {
@@ -10,7 +10,31 @@ export interface ExportedFile {
   blob: Blob;
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: ExportType): Promise<Blob> {
+/** Export size multiplier: 1 = the network's size, 2 = twice as many pixels for a crisper picture. */
+export type ExportScale = 1 | 2;
+
+/** A composition scaled by `k` (every rectangle rounded to whole pixels). */
+export function scaleComposition(comp: Composition, k: number): Composition {
+  if (k === 1) return comp;
+  const r = (v: number) => Math.round(v * k);
+  return { W: r(comp.W), H: r(comp.H), gap: r(comp.gap), tiles: comp.tiles.map((t) => ({ x: r(t.x), y: r(t.y), w: r(t.w), h: r(t.h) })) };
+}
+
+/** x-single.png → x-single@2x.png */
+export function scaledName(name: string, k: number): string {
+  return k === 1 ? name : name.replace(/(\.[a-z]+)$/i, `@${k}x$1`);
+}
+
+function toBlob(source: HTMLCanvasElement, type: ExportType): Promise<Blob> {
+  // JPG has no transparency: put transparent pixels on white instead of black
+  let canvas = source;
+  if (type === 'jpg') {
+    canvas = makeCanvas(source.width, source.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0);
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('export'))),
@@ -29,11 +53,13 @@ export async function renderFormat(
   t: number,
   compensate: boolean,
   type: ExportType,
+  scale: ExportScale = 1,
+  extra: RenderOpts = {},
 ): Promise<ExportedFile[]> {
-  const comp = composition(format, compensate);
+  const comp = scaleComposition(composition(format, compensate), scale);
   const full = makeCanvas(comp.W, comp.H);
-  renderer.render(full, style, src, t, renderOptsFor(comp));
-  const names = exportFileNames(format, type);
+  renderer.render(full, style, src, t, { ...renderOptsFor(comp), ...extra });
+  const names = exportFileNames(format, type).map((n) => scaledName(n, scale));
   if (comp.tiles.length === 1) return [{ name: names[0], blob: await toBlob(full, type) }];
   const out: ExportedFile[] = [];
   for (let i = 0; i < comp.tiles.length; i++) {

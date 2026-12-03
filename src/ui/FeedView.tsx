@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Composition, Format, Network } from '../core/formats';
 import type { FeedTheme, Style } from '../core/state';
 import type { SourceImage } from '../render/card';
-import { renderOptsFor, type Renderer } from '../render/renderer';
+import { renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { makeCanvas } from '../render/util';
 import { FeedPreview } from '../feed/FeedPreview';
 import { InstagramFeed, type FeedImage } from './Feed';
@@ -20,6 +20,8 @@ interface FeedViewProps {
   caption: string;
   theme: FeedTheme;
   fontEpoch: number;
+  /** Extra render options (second image, stacked images), as on the canvas. */
+  opts?: RenderOpts;
 }
 
 type Mock = 'x' | 'linkedin' | 'instagram';
@@ -56,7 +58,7 @@ export function feedMockFor(f: Format): { mock: Mock; note?: string } {
 const FEED_MAX_SIDE = 1100;
 
 /** Renders the post's images (same renderer, a still frame) and shows them inside a mock feed. */
-export function FeedView({ format, comp, style, src, renderer, clock, caption, theme, fontEpoch }: FeedViewProps) {
+export function FeedView({ format, comp, style, src, renderer, clock, caption, theme, fontEpoch, opts }: FeedViewProps) {
   const [images, setImages] = useState<FeedImage[]>([]);
   const urls = useRef<string[]>([]);
 
@@ -65,7 +67,7 @@ export function FeedView({ format, comp, style, src, renderer, clock, caption, t
     const id = setTimeout(async () => {
       const k = Math.min(1, FEED_MAX_SIDE / Math.max(comp.tiles[0].w, comp.tiles[0].h));
       const full = makeCanvas(comp.W * k, comp.H * k);
-      renderer.render(full, style, src, clock.current.t, renderOptsFor(comp));
+      renderer.render(full, style, src, clock.current.t, { ...renderOptsFor(comp), ...opts });
       const next: FeedImage[] = [];
       const made: string[] = [];
       for (const r of comp.tiles) {
@@ -90,7 +92,7 @@ export function FeedView({ format, comp, style, src, renderer, clock, caption, t
       cancelled = true;
       clearTimeout(id);
     };
-  }, [comp, style, src, renderer, clock, fontEpoch]);
+  }, [comp, style, src, renderer, clock, fontEpoch, opts]);
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
