@@ -1,0 +1,30 @@
+{
+  "fr": [
+    "Vitrine. Ta capture d’écran, prête pour chaque réseau. [L’icône de Vitrine apparaît sur fond gris clair.]",
+    "Glisse ta capture. Ou colle-la. [L’app Vitrine est ouverte. Une capture d’écran glisse dans la fenêtre, le voile « Lâche ton image ici » s’affiche, puis l’image se pose.]",
+    "Elle est mise en scène tout de suite. [Zoom sur la scène : la capture est inclinée, avec une ombre, prête à poster.]",
+    "Des scènes qui bougent, en un clic. [Un clic par scène : Flottante, Bannière, Couches, Pixels, Arc. Le décor s’anime à chaque fois.]",
+    "Le bon format pour chaque réseau. X 4:5 · LinkedIn carré · X en 3 images [Un clic sur X 4:5, puis LinkedIn carré, puis X en 3 images : la scène se recadre à chaque format.]",
+    "Coupée en 3 pour X, elle se lit d’un seul tenant. [Les 3 images s’écartent, numérotées 1/3, 2/3, 3/3, puis se rejoignent : l’arc de lumière continue de l’une à l’autre.]",
+    "Ta légende, comptée pour X et LinkedIn. [La légende se tape dans le panneau Style ; les compteurs X et LinkedIn montent jusqu’à 117 caractères.]",
+    "Et ton post dans le fil, avant de publier. [Aperçu dans le fil : le post avec sa légende et le carrousel d’images.]",
+    "Exporte en PNG, JPG ou ZIP. (chaque image à la taille du réseau) [Un clic sur « Exporter PNG (ZIP) ».]",
+    "Rien ne quitte ton navigateur. Gratuit · Open source · Sans compte [Le texte s’affiche sur l’app floutée.]",
+    "Utilisable par ton agent. (outils WebMCP · window.vitrine · un prompt à copier) [Le bouton agent ouvre sa fenêtre : un prompt à copier pour ton assistant IA.]",
+    "Vitrine. Ta capture d’écran, prête pour chaque réseau. connected-mate.github.io/vitrine — Gratuit · open source · dans ton navigateur [Écran de fin : l’icône, le nom et l’adresse.]"
+  ],
+  "en": [
+    "Vitrine. Your screenshot, ready for every feed. [The Vitrine icon appears on a light grey background. (The app’s interface is in French.)]",
+    "Drop your screenshot. Or paste it. [Vitrine is open. A screenshot slides into the window, the “drop your image here” veil shows, then the image lands.]",
+    "It’s staged right away. [Zoom on the stage: the screenshot is tilted, with a shadow, ready to post.]",
+    "Scenes that move, one click away. [One click per scene: Floating, Banner, Layers, Pixels, Arc. The backdrop animates each time.]",
+    "The right size for every network. X 4:5 · LinkedIn square · X in 3 images [A click on X 4:5, then LinkedIn square, then X in 3 images: the scene reframes for each size.]",
+    "Split in 3 for X, it still reads as one picture. [The 3 images move apart, numbered 1/3, 2/3, 3/3, then join again: the arc of light runs on from one to the next.]",
+    "Your caption, counted for X and LinkedIn. [A caption is typed in the Style panel; the X and LinkedIn counters climb to 117 characters.]",
+    "And your post in the feed, before you publish. [Feed preview: the post with its caption and the image carousel.]",
+    "Export as PNG, JPG or ZIP. (each image at the size the network expects) [A click on “Export PNG (ZIP)”.]",
+    "Nothing leaves your browser. Free · Open source · No account [The line appears over the blurred app.]",
+    "Your AI agent can use it too. (WebMCP tools · window.vitrine · a prompt to copy) [The agent button opens its panel: a prompt to copy for your AI assistant.]",
+    "Vitrine. Your screenshot, ready for every feed. connected-mate.github.io/vitrine — Free · open source · in your browser [End card: the icon, the name and the address.]"
+  ]
+}

@@ -1,0 +1,4 @@
+node_modules/
+# raw app captures and full-res masters are rebuilt by `node make.mjs`
+captures/
+renders/

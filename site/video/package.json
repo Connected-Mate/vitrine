@@ -1,0 +1,16 @@
+{
+  "name": "vitrine-promo-video",
+  "private": true,
+  "type": "module",
+  "description": "Silent promo film for Vitrine: real captures of the app (Playwright, headless) composed with Skia and encoded with ffmpeg-static.",
+  "scripts": {
+    "make": "node make.mjs",
+    "capture": "node capture.mjs",
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.0.10",
+    "ffmpeg-static": "^5.3.0",
+    "playwright-core": "1.65.2"
+  }
+}

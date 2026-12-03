@@ -1,0 +1,324 @@
+{
+  "slug": "vitrine",
+  "site_url": "https://connected-mate.github.io/vitrine/decouvrir/",
+  "name": "Vitrine",
+  "default_lang": "fr",
+  "level": 2,
+  "theme": {
+    "accent": "#141416",
+    "accent_ink": "#ffffff",
+    "bg": "#f5f5f5",
+    "ink": "#141416",
+    "bg_dark": "#111113",
+    "ink_dark": "#f5f5f5"
+  },
+  "tagline": {
+    "fr": "mets ta capture d'écran en scène",
+    "en": "stage your screenshot for every feed"
+  },
+  "headline": {
+    "fr": "Ta capture d'écran, prête pour chaque réseau.",
+    "en": "Your screenshot, ready for every feed."
+  },
+  "lede": {
+    "fr": "Dépose une capture : Vitrine la met en scène aux bons formats pour X, LinkedIn, Instagram, Product Hunt et l'Open Graph, te montre le rendu dans le fil, puis exporte. Tout reste dans ton navigateur.",
+    "en": "Drop a screenshot: Vitrine stages it at the right size for X, LinkedIn, Instagram, Product Hunt and Open Graph, shows you how it looks in the feed, then exports. It all stays in your browser."
+  },
+  "description": {
+    "fr": "Vitrine met ta capture d'écran en scène pour X, LinkedIn, Instagram et Product Hunt. Gratuit, open source, sans compte : rien ne quitte ton navigateur.",
+    "en": "Vitrine stages your screenshot for X, LinkedIn, Instagram and Product Hunt. Free, open source, no account: nothing leaves your browser."
+  },
+  "badge": {
+    "fr": "Gratuit · open source · sans compte",
+    "en": "Free · open source · no account"
+  },
+  "platform": {
+    "fr": "Dans ton navigateur, rien à installer",
+    "en": "In your browser, nothing to install"
+  },
+  "app_category": "DesignApplication",
+  "source": "open",
+  "license": "MIT",
+  "source_repo": "https://github.com/Connected-Mate/vitrine",
+  "price": {
+    "model": "free"
+  },
+  "coffee": {
+    "enabled": true,
+    "url": "https://revolut.me/alexcormeraie"
+  },
+  "download": {
+    "type": "web",
+    "url": "https://connected-mate.github.io/vitrine/",
+    "repo": "Connected-Mate/vitrine"
+  },
+  "agent_setup": {
+    "enabled": false,
+    "reason": "web app, nothing to install; its own agent mode is presented as a feature"
+  },
+  "features": [
+    {
+      "title": {
+        "fr": "Glisse, colle, c'est prêt",
+        "en": "Drop, paste, done"
+      },
+      "text": {
+        "fr": "Dépose ta capture ou colle-la avec ⌘V. Un exemple est déjà en place à l'ouverture : tu vois tout de suite le résultat.",
+        "en": "Drop your screenshot or paste it with ⌘V. An example is already loaded when you open it, so you see the result right away."
+      }
+    },
+    {
+      "title": {
+        "fr": "Chaque format, au pixel près",
+        "en": "Every format, pixel-exact"
+      },
+      "text": {
+        "fr": "29 formats : X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, miniature YouTube, Product Hunt, Dribbble, aperçu GitHub, App Store, Google Play, Open Graph. Chaque image sort à la taille attendue.",
+        "en": "29 formats: X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, YouTube thumbnail, Product Hunt, Dribbble, GitHub social preview, App Store, Google Play, Open Graph. Each image comes out at the expected size."
+      }
+    },
+    {
+      "title": {
+        "fr": "Des scènes qui bougent",
+        "en": "Scenes that move"
+      },
+      "text": {
+        "fr": "Inclinée, flottante, bannière, arc de lumière, loupe, duo avant/après, pile, bento, curseur… Choisis un décor, glisse plusieurs captures dedans, puis règle-le ligne par ligne.",
+        "en": "Tilted, floating, banner, light arc, magnifier, before/after duo, stack, bento, cursor… Pick a backdrop, drop several screenshots into it, then tune it row by row."
+      }
+    },
+    {
+      "title": {
+        "fr": "Un post découpé qui reste d'un seul tenant",
+        "en": "Split posts that read as one"
+      },
+      "text": {
+        "fr": "Coupe ton visuel en 2, 3 ou 4 images pour un carrousel X, en panorama Instagram ou en document LinkedIn. Un réglage compense même l'écart du fil X.",
+        "en": "Cut your visual into 2, 3 or 4 images for an X carousel, an Instagram panorama or a LinkedIn document. One switch even makes up for the gap in the X feed."
+      }
+    },
+    {
+      "title": {
+        "fr": "Le rendu dans le fil, avant de publier",
+        "en": "See it in the feed before you post"
+      },
+      "text": {
+        "fr": "Écris ta légende, Vitrine compte les caractères pour X et LinkedIn et te montre le post tel qu'il apparaîtra.",
+        "en": "Write your caption: Vitrine counts characters for X and LinkedIn and shows the post as it will appear."
+      }
+    },
+    {
+      "title": {
+        "fr": "Utilisable par ton agent",
+        "en": "Usable by your agent"
+      },
+      "text": {
+        "fr": "Ton assistant IA peut piloter Vitrine : outils WebMCP, fonctions JavaScript et un prompt à copier. Le guide est en ligne pour les agents.",
+        "en": "Your AI assistant can drive Vitrine: WebMCP tools, JavaScript functions and a prompt to copy. The guide is online for agents."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "fr": "Ouvre Vitrine dans ton navigateur",
+      "en": "Open Vitrine in your browser"
+    },
+    {
+      "fr": "Dépose ou colle ta capture d'écran",
+      "en": "Drop or paste your screenshot"
+    },
+    {
+      "fr": "Choisis formats et scène, puis exporte en PNG, JPG ou ZIP",
+      "en": "Pick formats and a scene, then export as PNG, JPG or ZIP"
+    }
+  ],
+  "faq": [
+    {
+      "q": {
+        "fr": "C'est vraiment gratuit ?",
+        "en": "Is it really free?"
+      },
+      "a": {
+        "fr": "Oui. Pas de compte, pas d'abonnement, pas de version payante. Le code est open source, sous licence MIT.",
+        "en": "Yes. No account, no subscription, no paid tier. The code is open source under the MIT licence."
+      }
+    },
+    {
+      "q": {
+        "fr": "Mes captures sont-elles envoyées quelque part ?",
+        "en": "Are my screenshots sent anywhere?"
+      },
+      "a": {
+        "fr": "Non. Tout se calcule dans ton navigateur : ta capture ne quitte jamais ton ordinateur. Pas de cookie, pas de traceur.",
+        "en": "No. Everything is computed in your browser: your screenshot never leaves your computer. No cookie, no tracker."
+      }
+    },
+    {
+      "q": {
+        "fr": "Faut-il installer quelque chose ?",
+        "en": "Do I need to install anything?"
+      },
+      "a": {
+        "fr": "Non, Vitrine s'ouvre dans le navigateur. Elle est pensée pour un ordinateur et s'ouvre aussi sur téléphone.",
+        "en": "No, Vitrine opens in your browser. It is designed for a computer and also opens on a phone."
+      }
+    },
+    {
+      "q": {
+        "fr": "Quels fichiers j'obtiens ?",
+        "en": "What files do I get?"
+      },
+      "a": {
+        "fr": "Des PNG ou des JPG à la taille exacte de chaque format, en 1× ou en 2× pour les écrans Retina. Un post découpé, ou plusieurs formats d'un coup, partent dans un ZIP.",
+        "en": "PNG or JPG files at the exact size of each format, at 1× or 2× for Retina screens. A split post, or several formats at once, come as a ZIP."
+      }
+    },
+    {
+      "q": {
+        "fr": "Mon assistant IA peut-il s'en servir ?",
+        "en": "Can my AI assistant use it?"
+      },
+      "a": {
+        "fr": "Oui. Vitrine expose ses outils aux agents (WebMCP et fonctions JavaScript) et décrit tout dans un guide dédié, agents.md.",
+        "en": "Yes. Vitrine exposes its tools to agents (WebMCP and JavaScript functions) and documents everything in a dedicated guide, agents.md."
+      }
+    }
+  ],
+  "sea": {
+    "keywords": {
+      "fr": [
+        "mockup capture d'écran",
+        "visuel réseaux sociaux",
+        "image linkedin taille",
+        "image open graph",
+        "mise en scène capture",
+        "visuel product hunt",
+        "capture d'écran x twitter"
+      ],
+      "en": [
+        "screenshot mockup",
+        "social media visual maker",
+        "open graph image generator",
+        "product hunt gallery image",
+        "linkedin image size",
+        "twitter split image",
+        "beautify screenshot"
+      ]
+    },
+    "negative_keywords": {
+      "fr": [
+        "logiciel capture",
+        "télécharger",
+        "emploi"
+      ],
+      "en": [
+        "screen recorder",
+        "download crack",
+        "jobs"
+      ]
+    },
+    "headlines": {
+      "fr": [
+        "Ta capture, prête à publier",
+        "Visuels pour X et LinkedIn",
+        "Gratuit et sans compte",
+        "Rien ne quitte ton écran",
+        "Formats au pixel près",
+        "Open source, licence MIT"
+      ],
+      "en": [
+        "Your screenshot, post-ready",
+        "Visuals for X and LinkedIn",
+        "Free, no account needed",
+        "Nothing leaves your browser",
+        "Pixel-exact social formats",
+        "Open source, MIT licence"
+      ]
+    },
+    "descriptions": {
+      "fr": [
+        "Dépose une capture, choisis une scène, exporte aux formats X, LinkedIn, Instagram.",
+        "Gratuit, open source, sans compte : tout se fait dans ton navigateur."
+      ],
+      "en": [
+        "Drop a screenshot, pick a scene, export for X, LinkedIn and Instagram.",
+        "Free and open source, no account: it all happens in your browser."
+      ]
+    }
+  },
+  "legal_url": null,
+  "footer_note": {
+    "fr": "Fait à Paris.",
+    "en": "Made in Paris."
+  },
+  "links": {
+    "x": "https://x.com/AlexCormeraie",
+    "email": null
+  },
+  "icon": "assets/icon-512.png",
+  "hero_image": {
+    "src": "assets/hero-fr.jpg",
+    "src_en": "assets/hero-en.jpg",
+    "width": 1920,
+    "height": 1200,
+    "alt": {
+      "fr": "Vitrine en action : on change de scène, de format, puis on voit le post dans le fil X.",
+      "en": "Vitrine at work: switching scenes and formats, then previewing the post in the X feed."
+    },
+    "note": "hero is a looping MP4 of the real app (assets/hero-{fr,en}[-m].mp4); the jpg is its poster"
+  },
+  "og_image": {
+    "fr": "assets/og.jpg",
+    "en": "assets/og-en.jpg",
+    "alt": {
+      "fr": "Vitrine : ta capture d'écran, prête pour chaque réseau. Deux visuels réalisés avec l'app.",
+      "en": "Vitrine: your screenshot, ready for every feed. Two visuals made with the app."
+    }
+  },
+  "screenshots": [
+    {
+      "src": "assets/shot-split-fr.jpg",
+      "src_en": "assets/shot-split-en.jpg",
+      "width": 1600,
+      "height": 1000,
+      "alt": {
+        "fr": "L'app Vitrine avec un carrousel X en trois images : les lignes de coupe et les numéros 1, 2, 3 sur le visuel.",
+        "en": "The Vitrine app with a three-image X carousel: cut lines and numbers 1, 2, 3 over the visual."
+      },
+      "caption": {
+        "fr": "Un post X en trois images, coupé au bon endroit.",
+        "en": "A three-image X post, cut in the right places."
+      }
+    },
+    {
+      "src": "assets/shot-feed-fr.jpg",
+      "src_en": "assets/shot-feed-en.jpg",
+      "width": 880,
+      "height": 1140,
+      "alt": {
+        "fr": "Aperçu dans le fil X : la légende au-dessus, le carrousel qu'on fait glisser, les compteurs du post.",
+        "en": "X feed preview: the caption on top, the swipeable carousel, the post counters."
+      },
+      "caption": {
+        "fr": "Le post tel qu'il apparaîtra, avant de publier.",
+        "en": "The post as it will appear, before you publish."
+      }
+    }
+  ],
+  "video": {
+    "poster": "assets/poster-fr.jpg",
+    "poster_en": "assets/poster-en.jpg",
+    "mp4": "assets/promo-fr.mp4",
+    "webm": "assets/promo-fr.webm",
+    "mp4_en": "assets/promo-en.mp4",
+    "webm_en": "assets/promo-en.webm",
+    "vtt": {
+      "fr": "assets/promo-fr.vtt",
+      "en": "assets/promo-en.vtt"
+    },
+    "transcript": {
+      "fr": [],
+      "en": []
+    }
+  }
+}
