@@ -604,6 +604,14 @@ kbd {
 .seg-view {
   min-width: 260px;
 }
+@media (max-width: 1280px) {
+  .seg-view {
+    min-width: 0;
+  }
+  .toolbar-title small {
+    display: none;
+  }
+}
 
 .canvas-area {
   position: relative;
@@ -621,7 +629,8 @@ kbd {
 }
 .stage-frame {
   position: relative;
-  border-radius: 10px;
+  /* nearly square: the exported file has square corners, the networks round them */
+  border-radius: 4px;
   overflow: hidden;
   box-shadow: 0 0 0 1px oklch(0.2 0.005 60 / 0.06), 0 12px 40px -12px oklch(0.2 0.005 60 / 0.2);
   animation: rise 0.5s var(--ease-out) both;
@@ -1037,7 +1046,7 @@ kbd {
 
 /* ───────── narrow screens: stack ───────── */
 
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .app {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
@@ -1063,6 +1072,19 @@ kbd {
   }
   .seg-view {
     min-width: 0;
+  }
+  .panel-right .panel-scroll {
+    columns: 2;
+    column-gap: var(--space-xl);
+  }
+  .panel-right .section {
+    break-inside: avoid;
+  }
+}
+
+@media (max-width: 760px) {
+  .panel-right .panel-scroll {
+    columns: 1;
   }
 }
 

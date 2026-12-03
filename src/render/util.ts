@@ -1,25 +1,9 @@
 export type RGB = [number, number, number];
 
-export function hexToRgb(hex: string): RGB {
-  let h = hex.replace('#', '');
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  const n = parseInt(h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-export function mix(a: RGB, b: RGB, t: number): RGB {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
 export function css(c: RGB, alpha = 1): string {
   return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${alpha})`;
 }
 
-export function luminance(c: RGB): number {
-  return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
-}
-
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
@@ -64,19 +48,3 @@ export function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.closePath();
 }
 
-/** Draw an image so it covers the target rectangle, cropping what overflows. */
-export function drawCover(
-  ctx: CanvasRenderingContext2D,
-  img: CanvasImageSource,
-  iw: number,
-  ih: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): void {
-  const s = Math.max(w / iw, h / ih);
-  const sw = w / s;
-  const sh = h / s;
-  ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
-}
