@@ -10,7 +10,8 @@ import type { Clock } from './Stage';
 
 interface FeedViewProps {
   format: Format;
-  network: Exclude<Network, 'web'>;
+  /** Kept for callers; the mock is chosen from `format` itself. */
+  network?: Exclude<Network, 'web'>;
   comp: Composition;
   style: Style;
   src: SourceImage;
@@ -21,11 +22,41 @@ interface FeedViewProps {
   fontEpoch: number;
 }
 
+type Mock = 'x' | 'linkedin' | 'instagram';
+
+/**
+ * Which feed mock shows a format, and a short note when it is only the closest one.
+ * Threads, Bluesky and Mastodon lay images out like X; Facebook like LinkedIn.
+ */
+export function feedMockFor(f: Format): { mock: Mock; note?: string } {
+  switch (f.network) {
+    case 'x':
+    case 'linkedin':
+    case 'instagram':
+      return { mock: f.network };
+    case 'threads':
+      return { mock: 'x', note: 'Aperçu proche : Threads montre l’image comme X.' };
+    case 'bluesky':
+      return { mock: 'x', note: 'Aperçu proche : Bluesky montre l’image comme X.' };
+    case 'mastodon':
+      return { mock: 'x', note: 'Aperçu proche : Mastodon montre l’image comme X.' };
+    case 'facebook':
+      return { mock: 'linkedin', note: 'Aperçu proche : Facebook montre l’image comme LinkedIn.' };
+    case 'youtube':
+      return { mock: 'x', note: 'Aperçu générique : la miniature partagée dans un post X.' };
+    case 'appstore':
+    case 'googleplay':
+      return { mock: 'x', note: 'Aperçu générique : la page de la boutique n’est pas simulée, voici l’image partagée dans un post X.' };
+    default:
+      return { mock: 'x', note: 'Aperçu générique : l’image partagée dans un post X.' };
+  }
+}
+
 /** Longest side of the images shown in the feed preview (they are displayed small). */
 const FEED_MAX_SIDE = 1100;
 
 /** Renders the post's images (same renderer, a still frame) and shows them inside a mock feed. */
-export function FeedView({ format, network, comp, style, src, renderer, clock, caption, theme, fontEpoch }: FeedViewProps) {
+export function FeedView({ format, comp, style, src, renderer, clock, caption, theme, fontEpoch }: FeedViewProps) {
   const [images, setImages] = useState<FeedImage[]>([]);
   const urls = useRef<string[]>([]);
 
@@ -63,16 +94,23 @@ export function FeedView({ format, network, comp, style, src, renderer, clock, c
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  const note = format.network === 'web' ? 'Aperçu générique : l’image partagée dans un post X.' : undefined;
+  const { mock, note } = feedMockFor(format);
+  const story = format.id === 'instagram-story';
 
   return (
-    <div className={`feed-scroll theme-${theme}`} data-testid="feed-view">
+    <div className={`feed-scroll theme-${theme}`} data-testid="feed-view" data-mock={mock}>
       {images.length > 0 ? (
-        network === 'instagram' ? (
-          <InstagramFeed story={format.id === 'instagram-story'} caption={caption} theme={theme} images={images} />
+        mock === 'instagram' ? (
+          <InstagramFeed story={story} safe={story ? format.safe : undefined} caption={caption} theme={theme} images={images} />
         ) : (
           <div className="feed-host">
-            <FeedPreview network={network} theme={theme} caption={caption} images={images} />
+            <FeedPreview
+              network={mock}
+              theme={theme}
+              caption={caption}
+              images={images}
+              document={mock === 'linkedin' && format.splitKind === 'document'}
+            />
             {note && <p className="feed-note">{note}</p>}
           </div>
         )

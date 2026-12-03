@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { FeedTheme } from '../core/state';
+import { instagramMediaLayout } from '../feed/layout';
+import './Feed.css';
 
 /**
  * Instagram mock (post and story). X and LinkedIn use the feed module
@@ -14,6 +16,8 @@ export interface FeedImage {
 
 interface Props {
   story?: boolean;
+  /** Story: bands covered by Instagram's own interface, in exported pixels (1080×1920). */
+  safe?: { top: number; bottom: number };
   caption: string;
   theme: FeedTheme;
   images: FeedImage[];
@@ -38,7 +42,41 @@ function Avatar({ size }: { size: number }) {
   );
 }
 
-export function InstagramFeed({ story, caption, theme, images }: Props) {
+/** Swipeable slides with a "1/3" badge and dots under the image, like the app. */
+function IgCarousel({ images }: { images: FeedImage[] }) {
+  const layout = instagramMediaLayout(images);
+  const [index, setIndex] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const n = images.length;
+  const onScroll = () => {
+    const el = ref.current;
+    if (el && el.clientWidth) setIndex(Math.max(0, Math.min(n - 1, Math.round(el.scrollLeft / el.clientWidth))));
+  };
+  if (layout.kind === 'single') {
+    return (
+      <div className="ig-media" style={{ aspectRatio: String(layout.aspect) }} data-layout="single">
+        <img src={images[0].src} alt="Image du post" width={images[0].width} height={images[0].height} className="ig-img" />
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="ig-media" style={{ aspectRatio: String(layout.aspect) }} data-layout="carousel" data-count={n}>
+        <div ref={ref} className="ig-track" onScroll={onScroll} tabIndex={0} role="region" aria-roledescription="carrousel" aria-label={`${n} images, faire défiler`}>
+          {images.map((im, i) => (
+            <img key={i} src={im.src} alt={`Image ${i + 1} sur ${n}`} width={im.width} height={im.height} className="ig-slide" draggable={false} />
+          ))}
+        </div>
+        <span className="ig-count" aria-hidden="true">{index + 1}/{n}</span>
+      </div>
+      <div className="ig-dots" aria-hidden="true">
+        {Array.from({ length: layout.dots }, (_, i) => <i key={i} className={i === index ? 'is-on' : undefined} />)}
+      </div>
+    </>
+  );
+}
+
+export function InstagramFeed({ story, safe, caption, theme, images }: Props) {
   const text = caption.trim();
   const im = images[0];
   if (story) {
@@ -50,6 +88,13 @@ export function InstagramFeed({ story, caption, theme, images }: Props) {
             <span className="story-bar"><i /></span>
             <span className="story-who"><Avatar size={28} /> <b>vous</b> <span>2 h</span></span>
           </div>
+          {safe && (
+            <div className="story-reply" aria-hidden="true" style={{ height: `${(safe.bottom / 1920) * 100}%` }}>
+              <span>Envoyer un message</span>
+              {heart}
+              {send}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -58,7 +103,7 @@ export function InstagramFeed({ story, caption, theme, images }: Props) {
     <div className={`feed feed-ig theme-${theme}`} data-testid="feed" data-network="instagram">
       <article className="ig-card" aria-label="Aperçu du post Instagram">
         <header className="ig-head"><Avatar size={32} /> <b>vous</b> <span className="fd-more">{more}</span></header>
-        {im && <img src={im.src} alt="" width={im.width} height={im.height} className="ig-img" />}
+        {im && <IgCarousel images={images} />}
         <div className="ig-actions" aria-hidden="true">{heart}{bubble}{send}<span className="ig-spacer" />{bookmark}</div>
         <p className="ig-likes">128 J’aime</p>
         <p className={`ig-text${text ? '' : ' is-empty'}`}><b>vous</b> {text || 'Le texte de ton post apparaîtra ici.'}</p>

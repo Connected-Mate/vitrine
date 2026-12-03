@@ -28,3 +28,9 @@ Le site est publié par `.github/workflows/pages.yml` : l'app à la racine de `/
 - React (MIT), Vite (MIT).
 
 © 2026 Connected Mate. Fait à Paris.
+
+## Marques
+
+Les noms et logos des réseaux (X, Instagram, LinkedIn, Threads, Facebook, Bluesky, Mastodon, YouTube, Product Hunt, Dribbble, GitHub, App Store, Google Play) sont des marques de leurs propriétaires. Vitrine les affiche seulement pour nommer les formats dans son interface, sans modification, en une couleur, et jamais sur les visuels exportés. Aucun lien ni partenariat avec ces marques.
+
+Logos : [Simple Icons](https://simpleicons.org) v16.39.0 (CC0 1.0), copiés dans `src/ui/logos/paths.ts`. LinkedIn, absent de Simple Icons : son « in » d'après ses ressources de marque.

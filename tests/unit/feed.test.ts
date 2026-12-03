@@ -3,7 +3,10 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { FeedPreview, type FeedPreviewProps } from '../../src/feed/FeedPreview';
 import { compactFr, tokenizeCaption, truncateLinkedIn, truncateX } from '../../src/feed/caption';
-import { linkedInMediaLayout, xMediaLayout } from '../../src/feed/layout';
+import { instagramMediaLayout, linkedInDocumentLayout, linkedInMediaLayout, X_PEEK, xMediaLayout } from '../../src/feed/layout';
+import { InstagramFeed } from '../../src/ui/Feed';
+import { feedMockFor } from '../../src/ui/FeedView';
+import { composition, FORMAT_BY_ID, FORMATS, X_FEED } from '../../src/core/formats';
 import { countX } from '../../src/core/caption';
 
 const img = (w: number, h: number) => ({ src: 'data:image/png;base64,', width: w, height: h });
@@ -83,16 +86,29 @@ describe('xMediaLayout', () => {
   it('1 very tall image is cropped to 3:4', () => {
     expect(xMediaLayout([img(1179, 2556)])).toMatchObject({ kind: 'single', aspect: 0.75, cropped: [true] });
   });
-  it('2 images share the width, no scroll', () => {
-    const l = xMediaLayout([img(1600, 1000), img(1200, 1200)]);
-    expect(l).toMatchObject({ kind: 'strip', aspect: 1, scrollable: false });
-    expect(l.tileWidth).toBe('calc((100% - 4px) / 2)');
+  it('2 or more images become a swipe carousel: one slide, a sliver of the next', () => {
+    for (const n of [2, 3, 4]) {
+      const l = xMediaLayout(Array.from({ length: n }, () => img(1260, 1071)));
+      expect(l).toMatchObject({ kind: 'carousel', aspect: 1.176, scrollable: true, tileWidth: `calc(100% - ${X_PEEK}px)` });
+      expect(l.cropped).toEqual(Array(n).fill(false));
+    }
   });
-  it('3 and 4 images become a sideways strip', () => {
-    for (const n of [3, 4]) {
-      const l = xMediaLayout(Array.from({ length: n }, () => img(900, 1200)));
-      expect(l).toMatchObject({ kind: 'strip', aspect: 0.75, scrollable: true, tileWidth: '44%' });
-      expect(l.cropped).toHaveLength(n);
+  it('carousel slides stay whole from 3:4 to 4:3; 16:9 is cropped on the sides, very tall on top and bottom', () => {
+    expect(xMediaLayout([img(1080, 1440), img(1080, 1440)])).toMatchObject({ aspect: 0.75, cropped: [false, false] });
+    expect(xMediaLayout([img(1080, 1350), img(1080, 1350)])).toMatchObject({ aspect: 0.8, cropped: [false, false] });
+    expect(xMediaLayout([img(1600, 900), img(1600, 900)])).toMatchObject({ aspect: 1.333, cropped: [true, true] });
+    expect(xMediaLayout([img(1080, 1920), img(1080, 1920)])).toMatchObject({ aspect: 0.75, cropped: [true, true] });
+  });
+  it('the carousel slide in a 390px phone matches the width the split math assumes', () => {
+    // mobile post body: 390 - 8 (left pad) - 44 (avatar) - 8 (gap) - 12 (right pad) = 318
+    expect(318 - X_PEEK).toBe(X_FEED.tileWidth);
+  });
+  it('every X split format is shown whole in the carousel', () => {
+    for (const f of FORMATS.filter((x) => x.network === 'x' && x.split)) {
+      const comp = composition(f);
+      const l = xMediaLayout(comp.tiles.map((t) => img(t.w, t.h)));
+      expect(l.kind, f.id).toBe('carousel');
+      expect(l.cropped.some(Boolean), f.id).toBe(false);
     }
   });
   it('more than 4 images keeps the first 4; none gives no media', () => {
@@ -115,6 +131,43 @@ describe('linkedInMediaLayout', () => {
   });
 });
 
+describe('instagramMediaLayout', () => {
+  it('a single post keeps 4:5, no dots', () => {
+    expect(instagramMediaLayout([img(1080, 1350)])).toMatchObject({ kind: 'single', aspect: 0.8, dots: 0, cropped: [false] });
+  });
+  it('a panorama carousel shows slide 1 with one dot per slide', () => {
+    expect(instagramMediaLayout([img(1080, 1350), img(1080, 1350), img(1080, 1350)])).toMatchObject({ kind: 'carousel', aspect: 0.8, dots: 3 });
+  });
+  it('clamps to 3:4 … 1.91:1', () => {
+    expect(instagramMediaLayout([img(1080, 1920)])).toMatchObject({ aspect: 0.75, cropped: [true] });
+    expect(instagramMediaLayout([img(3000, 1000)])).toMatchObject({ aspect: 1.91, cropped: [true] });
+    expect(instagramMediaLayout([]).kind).toBe('none');
+  });
+});
+
+describe('linkedInDocumentLayout', () => {
+  it('one page at a time with a page counter', () => {
+    const pages = [img(1080, 1350), img(1080, 1350), img(1080, 1350)];
+    expect(linkedInDocumentLayout(pages)).toEqual({ pages: 3, aspect: 0.8, counter: '1 / 3' });
+    expect(linkedInDocumentLayout(pages, 2).counter).toBe('3 / 3');
+    expect(linkedInDocumentLayout(pages, 9).counter).toBe('3 / 3');
+    expect(linkedInDocumentLayout([]).pages).toBe(0);
+  });
+});
+
+describe('feed mock per format', () => {
+  it('X, LinkedIn and Instagram have their own mock; the others the closest one, with a French note', () => {
+    expect(feedMockFor(FORMAT_BY_ID['x-split-2'])).toEqual({ mock: 'x' });
+    expect(feedMockFor(FORMAT_BY_ID['linkedin-carousel'])).toEqual({ mock: 'linkedin' });
+    expect(feedMockFor(FORMAT_BY_ID['instagram-split-3'])).toEqual({ mock: 'instagram' });
+    expect(feedMockFor(FORMAT_BY_ID['facebook-portrait']).mock).toBe('linkedin');
+    expect(feedMockFor(FORMAT_BY_ID['threads-portrait']).mock).toBe('x');
+    for (const f of FORMATS.filter((x) => !['x', 'linkedin', 'instagram'].includes(x.network))) {
+      expect(feedMockFor(f).note, f.id).toMatch(/^Aperçu (proche|générique)/);
+    }
+  });
+});
+
 describe('FeedPreview (server render)', () => {
   it('renders an X article with author, alt texts and counts', () => {
     const html = render({ images: [img(1, 1), img(1, 1), img(1, 1)] });
@@ -124,7 +177,19 @@ describe('FeedPreview (server render)', () => {
     expect(html).toContain('@vous');
     expect(html).toContain('Image 1 sur 3');
     expect(html).toContain('Image 3 sur 3');
-    expect(html).toContain('data-layout="strip"');
+    expect(html).toContain('data-layout="carousel"');
+  });
+  it('renders a LinkedIn document carousel with its page counter', () => {
+    const html = render({ network: 'linkedin', document: true, images: [img(1080, 1350), img(1080, 1350), img(1080, 1350)] });
+    expect(html).toContain('data-layout="document"');
+    expect(html).toContain('1 / 3');
+    expect(html).toContain('3 pages');
+  });
+  it('renders the Instagram carousel with slide 1 badge and dots', () => {
+    const html = renderToString(createElement(InstagramFeed, { caption: 'x', theme: 'dark', images: [img(1080, 1350), img(1080, 1350), img(1080, 1350)] }));
+    expect(html).toContain('data-layout="carousel"');
+    expect(html).toContain('1<!-- -->/<!-- -->3');
+    expect((html.match(/<i( class="is-on")?><\/i>/g) ?? []).length).toBe(3);
   });
   it('shows "Afficher plus" only when the X post is long', () => {
     expect(render({ caption: 'court' })).not.toContain('Afficher plus');

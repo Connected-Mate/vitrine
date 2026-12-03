@@ -1,0 +1,63 @@
+/* Network logos as labels in the app UI (never on exported visuals). */
+
+.net-logo {
+  display: block;
+  flex: none;
+  color: var(--fg);
+}
+
+/* ───────── network filter: a row of small logo chips above the format tiles ───────── */
+
+.net-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.net-chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--fg);
+  font: 500 12px/16px Geist, sans-serif;
+  cursor: pointer;
+}
+.net-chip.is-logo {
+  padding: 0;
+}
+.net-chip:hover {
+  background: var(--hover);
+}
+.net-chip[aria-pressed='true'] {
+  background: var(--fg);
+  color: #fff;
+}
+.net-chip[aria-pressed='true'] .net-logo {
+  color: #fff;
+}
+.net-chip:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+/* ───────── format tile: logo on the left of the ratio swatch ───────── */
+
+.tile-logo {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.tile-swatch:has(.tile-logo) .ratio {
+  margin-left: 12px;
+}
+
+/* ───────── export checklist: logo between the box and the name ───────── */
+
+.check-row .list-row-select.has-logo {
+  grid-template-columns: 14px 12px minmax(0, 1fr) auto;
+}

@@ -21,18 +21,26 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 export const X_MIN_RATIO = 0.75;
 /** Widest: very wide panoramas still get a minimum height. */
 export const X_MAX_RATIO = 2.4;
-/** Gap between tiles of a multi-image post, in CSS pixels. */
+/** Gap between two carousel slides, in CSS pixels. */
 export const X_GAP = 4;
+/** Carousel slides are shown whole between 3:4 and 4:3; beyond, they are cropped (16:9 loses its sides). */
+export const X_CAROUSEL_MIN_RATIO = 0.75;
+export const X_CAROUSEL_MAX_RATIO = 4 / 3;
+/**
+ * Width of the next slide's sliver plus the gap, in CSS pixels. In the ~318px wide
+ * mobile post body, a slide is then 272px wide: X_FEED.tileWidth in core/formats.
+ */
+export const X_PEEK = 46;
 
 export interface XMediaLayout {
-  kind: 'none' | 'single' | 'strip';
-  /** Width / height of every tile (all tiles share one height in the strip). */
+  kind: 'none' | 'single' | 'carousel';
+  /** Width / height of every slide (all slides share one size). */
   aspect: number;
-  /** CSS width of one tile. */
+  /** CSS width of one slide. */
   tileWidth: string;
-  /** More tiles than fit: the strip scrolls sideways and the next tile peeks in. */
+  /** Several slides: the carousel scrolls sideways and the next slide peeks in. */
   scrollable: boolean;
-  /** Image cropped (top and bottom or sides) to fit the tile. */
+  /** Image cropped (top and bottom or sides) to fit its slide. */
   cropped: boolean[];
 }
 
@@ -45,16 +53,42 @@ export function xMediaLayout(images: Pick<FeedImage, 'width' | 'height'>[]): XMe
     const aspect = clamp(r, X_MIN_RATIO, X_MAX_RATIO);
     return { kind: 'single', aspect: round(aspect), tileWidth: '100%', scrollable: false, cropped: [Math.abs(aspect - r) > 0.001] };
   }
-  // Several images: one row of same-height rounded tiles. Landscape shots are squared off,
-  // portrait ones keep up to 3:4.
-  const avg = list.reduce((s, i) => s + ratioOf(i), 0) / n;
-  const aspect = round(clamp(avg, X_MIN_RATIO, 1));
-  const tileWidth = n === 2 ? `calc((100% - ${X_GAP}px) / 2)` : '44%';
+  // Several images: a swipe carousel. One slide almost the full width, a sliver of the
+  // next on the right. The first image sets the slide shape, kept whole within 3:4…4:3.
+  const aspect = round(clamp(ratioOf(list[0]), X_CAROUSEL_MIN_RATIO, X_CAROUSEL_MAX_RATIO));
   return {
-    kind: 'strip',
+    kind: 'carousel',
     aspect,
-    tileWidth,
-    scrollable: n > 2,
+    tileWidth: `calc(100% - ${X_PEEK}px)`,
+    scrollable: true,
+    cropped: list.map((i) => Math.abs(ratioOf(i) - aspect) > 0.02),
+  };
+}
+
+/* ---------------- Instagram ---------------- */
+
+/** Instagram feed posts: from 3:4 (tallest) to 1.91:1 (widest). */
+export const IG_MIN_RATIO = 0.75;
+export const IG_MAX_RATIO = 1.91;
+
+export interface InstagramMediaLayout {
+  kind: 'none' | 'single' | 'carousel';
+  /** Width / height of the post (every slide shares the first one's shape). */
+  aspect: number;
+  /** One dot per slide under the image; 0 for a single image. */
+  dots: number;
+  cropped: boolean[];
+}
+
+export function instagramMediaLayout(images: Pick<FeedImage, 'width' | 'height'>[]): InstagramMediaLayout {
+  const list = images.slice(0, MAX_IMAGES);
+  const n = list.length;
+  if (n === 0) return { kind: 'none', aspect: 1, dots: 0, cropped: [] };
+  const aspect = round(clamp(ratioOf(list[0]), IG_MIN_RATIO, IG_MAX_RATIO));
+  return {
+    kind: n === 1 ? 'single' : 'carousel',
+    aspect,
+    dots: n === 1 ? 0 : n,
     cropped: list.map((i) => Math.abs(ratioOf(i) - aspect) > 0.02),
   };
 }
@@ -95,4 +129,19 @@ export function linkedInMediaLayout(images: Pick<FeedImage, 'width' | 'height'>[
     default:
       return { kind: 'grid', aspect: 1, columns: '1fr 1fr', rows: '1fr 1fr', areas: ['a b', 'c d'], cells: ['a', 'b', 'c', 'd'] };
   }
+}
+
+/** LinkedIn document (PDF) carousel: one page at a time, page counter "1 / N". */
+export interface LinkedInDocumentLayout {
+  pages: number;
+  /** Width / height of a page. */
+  aspect: number;
+  counter: string;
+}
+
+export function linkedInDocumentLayout(images: Pick<FeedImage, 'width' | 'height'>[], page = 0): LinkedInDocumentLayout {
+  const n = images.length;
+  if (n === 0) return { pages: 0, aspect: 1, counter: '' };
+  const i = clamp(Math.round(page), 0, n - 1);
+  return { pages: n, aspect: round(ratioOf(images[0])), counter: `${i + 1} / ${n}` };
 }

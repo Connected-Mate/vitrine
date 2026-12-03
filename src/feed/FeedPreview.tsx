@@ -1,7 +1,7 @@
-import { useState, type CSSProperties, type JSX } from 'react';
+import { useRef, useState, type CSSProperties, type JSX } from 'react';
 import s from './FeedPreview.module.css';
 import { compactFr, plausibleCounts, tokenizeCaption, truncateLinkedIn, truncateX, type Truncated } from './caption';
-import { linkedInMediaLayout, MAX_IMAGES, xMediaLayout, type FeedImage } from './layout';
+import { linkedInDocumentLayout, linkedInMediaLayout, MAX_IMAGES, xMediaLayout, type FeedImage } from './layout';
 import {
   Avatar, BookmarkIcon, CommentIcon, GlobeIcon, HeartIcon, MoreIcon, ReactionBubbles,
   ReplyIcon, RepostIcon, SendIcon, ShareIcon, ThumbIcon, ViewsIcon,
@@ -15,6 +15,8 @@ export type FeedPreviewProps = {
   images: FeedImage[];
   author?: { name: string; handle: string };
   device?: 'mobile' | 'desktop';
+  /** LinkedIn only: show the images as a document (PDF) carousel, one page at a time. */
+  document?: boolean;
 };
 
 const DEFAULT_AUTHOR = { name: 'Votre nom', handle: 'vous' };
@@ -82,15 +84,16 @@ function XMedia({ images }: { images: FeedImage[] }) {
   }
   return (
     <div
-      className={cx(s.xStrip, layout.scrollable && s.xScroll)}
-      data-layout="strip"
+      className={cx(s.xStrip, s.xScroll)}
+      data-layout="carousel"
       data-count={n}
-      tabIndex={layout.scrollable ? 0 : undefined}
-      role={layout.scrollable ? 'region' : undefined}
-      aria-label={layout.scrollable ? `${n} images, faire défiler` : undefined}
+      tabIndex={0}
+      role="region"
+      aria-roledescription="carrousel"
+      aria-label={`${n} images, faire défiler`}
     >
       {images.map((img, i) => (
-        <div key={i} className={s.xTile} style={{ width: layout.tileWidth, aspectRatio: String(layout.aspect) }}>
+        <div key={i} className={s.xTile} style={{ width: layout.tileWidth, aspectRatio: String(layout.aspect) }} data-cropped={layout.cropped[i] || undefined}>
           <Img img={img} index={i} total={n} />
         </div>
       ))}
@@ -168,7 +171,57 @@ function LinkedInMedia({ images }: { images: FeedImage[] }) {
   );
 }
 
-function LinkedInPost({ caption, images, author, seed, device }: { caption: string; images: FeedImage[]; author: { name: string; handle: string }; seed: string; device: 'mobile' | 'desktop' }) {
+/** Index of the slide/page snapped in a horizontal scroller. */
+export function useSnapIndex(count: number) {
+  const [index, setIndex] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el || !el.clientWidth) return;
+    setIndex(Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / el.clientWidth))));
+  };
+  return { index, ref, onScroll };
+}
+
+function LinkedInDocument({ images }: { images: FeedImage[] }) {
+  const n = images.length;
+  const { index, ref, onScroll } = useSnapIndex(n);
+  const layout = linkedInDocumentLayout(images, index);
+  if (!n) return null;
+  return (
+    <div className={s.liDoc} data-layout="document" data-count={n}>
+      <div className={s.liDocBar}>
+        <span className={s.liDocTitle}>Votre document</span>
+        <span aria-hidden="true"> · </span>
+        <span>{n} pages</span>
+      </div>
+      <div
+        ref={ref}
+        className={s.liDocTrack}
+        onScroll={onScroll}
+        tabIndex={0}
+        role="region"
+        aria-roledescription="document"
+        aria-label={`Document de ${n} pages, faire défiler`}
+        style={{ aspectRatio: String(layout.aspect) }}
+      >
+        {images.map((img, i) => (
+          <div key={i} className={s.liDocPage}>
+            <Img img={img} index={i} total={n} />
+          </div>
+        ))}
+      </div>
+      <div className={s.liDocFoot}>
+        <span className={s.liDocCounter} aria-live="polite">{layout.counter}</span>
+        <span className={s.liDocProgress} aria-hidden="true">
+          <i style={{ width: `${((index + 1) / n) * 100}%` }} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function LinkedInPost({ caption, images, author, seed, device, document }: { caption: string; images: FeedImage[]; author: { name: string; handle: string }; seed: string; device: 'mobile' | 'desktop'; document?: boolean }) {
   const c = plausibleCounts(seed);
   return (
     <>
@@ -185,7 +238,7 @@ function LinkedInPost({ caption, images, author, seed, device }: { caption: stri
         <span className={s.liMoreIcon}><MoreIcon size={20} /></span>
       </header>
       <Caption text={caption} cut={truncateLinkedIn(caption, device)} ellipsis="" moreLabel="…voir plus" className={s.liCaption} />
-      <LinkedInMedia images={images} />
+      {document && images.length > 1 ? <LinkedInDocument images={images} /> : <LinkedInMedia images={images} />}
       <div className={s.liCounts}>
         <span className={s.liReactions}>
           <ReactionBubbles />
@@ -207,9 +260,9 @@ function LinkedInPost({ caption, images, author, seed, device }: { caption: stri
   );
 }
 
-/** How the post will look in the X or LinkedIn feed. Pure preview: nothing is clickable but "Afficher plus". */
+/** How the post will look in the X or LinkedIn feed. Pure preview: only "Afficher plus" and swiping carousels react. */
 export function FeedPreview(props: FeedPreviewProps): JSX.Element {
-  const { network, theme, caption, author = DEFAULT_AUTHOR, device = 'mobile' } = props;
+  const { network, theme, caption, author = DEFAULT_AUTHOR, device = 'mobile', document } = props;
   const images = props.images.slice(0, MAX_IMAGES);
   const seed = `post-${images.length}`; // stable: counts must not jump while typing
   const label = network === 'x' ? 'Aperçu du post sur X' : 'Aperçu du post sur LinkedIn';
@@ -218,7 +271,7 @@ export function FeedPreview(props: FeedPreviewProps): JSX.Element {
       <article className={network === 'x' ? s.xPost : s.liPost} aria-label={label}>
         {network === 'x'
           ? <XPost caption={caption} images={images} author={author} seed={seed} />
-          : <LinkedInPost caption={caption} images={images} author={author} seed={seed} device={device} />}
+          : <LinkedInPost caption={caption} images={images} author={author} seed={seed} device={device} document={document} />}
       </article>
     </div>
   );
