@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Writes site/docs/index.html (FR) and site/docs/en/index.html (EN) for Vitrine.
 
+RETIRED (2026-12-03): the presentation now lives on cormeraie.fr
+(https://cormeraie.fr/fr/x/vitrine/ and /en/x/vitrine/), and site/docs/index.html
+and site/docs/en/index.html are hand-written redirects to it. Running this
+script would overwrite them, so it stops unless called with --force.
+
 Re-run once site/video/transcript.json exists, to fill the video transcript:
     python3 site/tools/build-pages.py
 style.css and site.js in site/docs are hand-edited, not generated.
 """
 import html, json
 from pathlib import Path
+import sys
+
+if "--force" not in sys.argv:
+    sys.exit("build-pages.py is retired: the presentation lives on cormeraie.fr (see the docstring). Use --force to regenerate anyway.")
 
 ROOT = Path(__file__).resolve().parent.parent  # site/
 DOCS = ROOT / "docs"

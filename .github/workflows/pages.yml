@@ -29,7 +29,7 @@ jobs:
         run: npm run build
         env:
           VITRINE_BASE: /vitrine/
-      - name: Add the presentation pages (FR /decouvrir/, EN /decouvrir/en/)
+      - name: Add the presentation redirects (/decouvrir/ and /decouvrir/en/ now point to cormeraie.fr)
         run: |
           if [ -d site/docs ]; then
             mkdir -p dist/decouvrir
@@ -38,9 +38,9 @@ jobs:
           mkdir -p dist/en
           cat > dist/en/index.html <<'HTML'
           <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Vitrine</title>
-          <meta name="robots" content="noindex"><link rel="canonical" href="https://connected-mate.github.io/vitrine/decouvrir/en/">
-          <meta http-equiv="refresh" content="0; url=../decouvrir/en/"></head>
-          <body><a href="../decouvrir/en/">Vitrine in English</a></body></html>
+          <meta name="robots" content="noindex"><link rel="canonical" href="https://cormeraie.fr/en/x/vitrine/">
+          <meta http-equiv="refresh" content="0; url=https://cormeraie.fr/en/x/vitrine/"></head>
+          <body><a href="https://cormeraie.fr/en/x/vitrine/">Vitrine in English</a></body></html>
           HTML
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v5

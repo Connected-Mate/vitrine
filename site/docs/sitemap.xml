@@ -1,17 +1,3 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url>
-    <loc>https://connected-mate.github.io/vitrine/decouvrir/</loc>
-    <lastmod>2026-12-03</lastmod>
-    <xhtml:link rel="alternate" hreflang="fr" href="https://connected-mate.github.io/vitrine/decouvrir/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://connected-mate.github.io/vitrine/decouvrir/en/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://connected-mate.github.io/vitrine/decouvrir/"/>
-  </url>
-  <url>
-    <loc>https://connected-mate.github.io/vitrine/decouvrir/en/</loc>
-    <lastmod>2026-12-03</lastmod>
-    <xhtml:link rel="alternate" hreflang="fr" href="https://connected-mate.github.io/vitrine/decouvrir/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://connected-mate.github.io/vitrine/decouvrir/en/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://connected-mate.github.io/vitrine/decouvrir/"/>
-  </url>
-</urlset>
+<!-- The presentation moved to https://cormeraie.fr/fr/x/vitrine/ (sitemap: https://cormeraie.fr/sitemap.xml). -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>

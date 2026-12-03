@@ -893,7 +893,7 @@ export default function App() {
             e.target.value = '';
           }}
         />
-        <a className="about-link" href="decouvrir/" data-testid="about-link">
+        <a className="about-link" href="https://cormeraie.fr/fr/x/vitrine/" data-testid="about-link">
           À propos
         </a>
       </main>

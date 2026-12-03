@@ -4,7 +4,7 @@
 
 Dépose (ou colle) une capture d'écran : Vitrine la met en scène aux bons formats pour X, LinkedIn, Instagram, Product Hunt ou l'Open Graph, te montre le rendu dans le fil, puis exporte en PNG, JPG ou ZIP. Tout se passe dans ton navigateur : ta capture ne quitte jamais ton ordinateur.
 
-Présentation : https://connected-mate.github.io/vitrine/decouvrir/ · English: https://connected-mate.github.io/vitrine/decouvrir/en/
+Présentation : https://cormeraie.fr/fr/x/vitrine/ · English: https://cormeraie.fr/en/x/vitrine/
 
 Un souci ? [Ouvre une issue](https://github.com/Connected-Mate/vitrine/issues).
 

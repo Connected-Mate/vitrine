@@ -1,4 +1,2 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://connected-mate.github.io/vitrine/decouvrir/sitemap.xml
