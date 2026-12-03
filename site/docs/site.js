@@ -350,6 +350,12 @@
         el.style.setProperty('--bx', -(on ? k * (T + G) : k * T) + 'px');
       });
     }
+    // no switch any more: the strip simply shows the continuous picture
+    if (!sw || !state) {
+      if ('ResizeObserver' in window) new ResizeObserver(lay).observe(strip); else window.addEventListener('resize', lay);
+      lay();
+      return;
+    }
     function set(v) {
       on = v;
       sw.setAttribute('aria-checked', v ? 'true' : 'false');

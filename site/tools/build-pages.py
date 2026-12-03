@@ -680,11 +680,6 @@ try {
       <div class="seam__strip" role="img" aria-label="{e(t["c_demo"])}" style="{split_style}" data-seam-strip>
         <span><b>1</b></span><span><b>2</b></span><span><b>3</b></span>
       </div>
-      <div class="seam__ctl">
-        <button type="button" class="switch" role="switch" aria-checked="true" data-seam-switch><span class="switch__track" aria-hidden="true"><span class="switch__knob"></span></span><span class="switch__label">{t["c_switch"]}</span></button>
-        <p class="seam__state" aria-live="polite" data-seam-state data-on="{e(t["c_on"])}" data-off="{e(t["c_off"])}">{t["c_on"]}</p>
-      </div>
-      <p class="note">{t["c_switch_note"]}</p>
     </div>
   </div>
   <div class="shots" data-stagger>{shots}</div>
