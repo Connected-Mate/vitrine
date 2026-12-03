@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { applyScene, DEFAULT_STYLE, SCENES, type Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import type { Renderer } from '../render/renderer';
-import { Icon, ListRow, Panel, Section, SectionAction, Tile } from './controls';
+import { Panel, Section, Tile } from './controls';
+import { ImagesSection } from './ImagesSection';
 import { FormatPicker } from './logos/FormatPicker';
 
 // Format names, ratio swatch and picker live in ./logos (re-exported: names stay stable).
@@ -42,6 +43,8 @@ interface LeftProps {
   onSelectImage: (key: string) => void;
   onRemoveImage: (key: string) => void;
   onAddImage: () => void;
+  /** Pick a file that takes this image's place. */
+  onReplaceImage?: (key: string) => void;
   /** Read an image from the clipboard (the "Coller" button). */
   onPasteImage?: () => void;
   /** Slot numbers (1-based) where each image shows on the visual, when it shows several. */
@@ -49,21 +52,6 @@ interface LeftProps {
   onCollapse: () => void;
   /** "Au hasard": another scene, palette and small variations. */
   onRandom?: () => void;
-}
-
-function Thumb({ src }: { src: SourceImage }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    c.width = 28;
-    c.height = 28;
-    const ctx = c.getContext('2d')!;
-    const s = Math.max(28 / src.w, 28 / src.h);
-    ctx.clearRect(0, 0, 28, 28);
-    ctx.drawImage(src.canvas, (28 - src.w * s) / 2, (28 - src.h * s) / 2, src.w * s, src.h * s);
-  }, [src]);
-  return <canvas ref={ref} width={28} height={28} />;
 }
 
 export function LeftPanel(p: LeftProps) {
@@ -99,6 +87,17 @@ export function LeftPanel(p: LeftProps) {
 
   return (
     <Panel side="left" title="Mise en page" label="Mise en page : formats, scènes et images" onCollapse={p.onCollapse}>
+      <ImagesSection
+        images={p.images}
+        selectedImage={p.selectedImage}
+        slotOf={p.slotOf}
+        onSelect={p.onSelectImage}
+        onRemove={p.onRemoveImage}
+        onReplace={p.onReplaceImage}
+        onAdd={p.onAddImage}
+        onPaste={p.onPasteImage}
+      />
+
       <Section title="Format">
         <FormatPicker active={active} onActivate={p.onActivate} />
       </Section>
@@ -129,46 +128,6 @@ export function LeftPanel(p: LeftProps) {
         </div>
       </Section>
 
-      <Section title="Images" edge action={<SectionAction label="Ajouter des captures" onClick={p.onAddImage} testId="add-image" />}>
-        <ol className="list" aria-label="Images">
-          {p.images.map((it) => (
-            <ListRow
-              key={it.key}
-              testId="image-row"
-              swatch={<Thumb src={it.src} />}
-              name={it.name}
-              selected={it.key === p.selectedImage}
-              selectLabel={`Utiliser ${it.name}`}
-              onSelect={() => p.onSelectImage(it.key)}
-              actions={
-                <>
-                  {p.slotOf?.[it.key] && (
-                    <span className="slot-badges" data-testid="slot-badges" aria-label={`Sur le visuel : image ${p.slotOf[it.key].join(', ')}`}>
-                      {p.slotOf[it.key].map((n) => (
-                        <b key={n}>{n}</b>
-                      ))}
-                    </span>
-                  )}
-                  <button type="button" className="list-row-action" aria-label={`Retirer ${it.name}`} data-tip="Retirer" onClick={() => p.onRemoveImage(it.key)}>
-                    <Icon.close />
-                  </button>
-                </>
-              }
-            />
-          ))}
-        </ol>
-        <div className="list-hint paste-row">
-          <span>
-            Glisse ta capture ou <kbd>⌘V</kbd>
-          </span>
-          {p.onPasteImage && (
-            <button type="button" className="paste-button" onClick={p.onPasteImage} data-testid="paste-image" aria-label="Coller l’image du presse-papier">
-              <Icon.paste />
-              Coller
-            </button>
-          )}
-        </div>
-      </Section>
     </Panel>
   );
 }

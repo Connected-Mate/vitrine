@@ -124,3 +124,61 @@ export function balance(p: Placement, style: Style, fill = 0.8): Partial<Style> 
     posY: round1(clamp(((wantCy - anchor.y - anchor.h / 2) / anchor.h) * 100, -LIMITS.pos, LIMITS.pos)),
   };
 }
+
+/** Shift held while rotating or tilting by a handle: steps of this many degrees. */
+export const SNAP_DEG = 15;
+
+const snapDeg = (v: number, snap: boolean) => (snap ? Math.round(v / SNAP_DEG) * SNAP_DEG : Math.round(v));
+
+/**
+ * Rotation in the plane (Axe Z) from the rotate handle: the pointer turns around
+ * the card's centre (cx, cy); a0 and a1 are its start and current angles, in radians.
+ */
+export function rotateBy(startZ: number, a0: number, a1: number, snap = false): number {
+  let d = ((a1 - a0) * 180) / Math.PI;
+  // the shortest way round, so crossing ±180° does not jump
+  d = ((((d + 180) % 360) + 360) % 360) - 180;
+  return clamp(snapDeg(startZ + d, snap), -LIMITS.rotZ, LIMITS.rotZ);
+}
+
+/**
+ * Tilt in perspective from an edge handle. `along` is how far the pointer went
+ * across that edge, along the card's own axis (pixels, outwards positive for the
+ * right / bottom edges): pulling an edge outwards brings it closer.
+ *  - left / right edges turn around the vertical axis (Axe Y),
+ *  - top / bottom edges turn around the horizontal axis (Axe X).
+ */
+export function edgeTiltBy(axis: 'x' | 'y', start: number, along: number, snap = false): number {
+  const v = axis === 'y' ? start - along * 0.35 : start + along * 0.35;
+  return clamp(snapDeg(v, snap), -LIMITS.rotXY, LIMITS.rotXY);
+}
+
+type Pt = { x: number; y: number };
+
+/** The part of segment a-b inside the rectangle [x0, x1] × [y0, y1] (Liang–Barsky), or null. */
+export function clipSegment(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: number): [Pt, Pt] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const edges: [number, number][] = [
+    [-dx, a.x - x0],
+    [dx, x1 - a.x],
+    [-dy, a.y - y0],
+    [dy, y1 - a.y],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return null;
+  }
+  return [
+    { x: a.x + t0 * dx, y: a.y + t0 * dy },
+    { x: a.x + t1 * dx, y: a.y + t1 * dy },
+  ];
+}

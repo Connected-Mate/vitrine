@@ -1,0 +1,40 @@
+/* ───────── toasts never cover the size line under the visual ───────── */
+
+.app .toasts {
+  bottom: 58px;
+}
+
+/* ───────── narrow screens: the canvas is as tall as the visual it shows ───────── */
+
+@media (max-width: 899px) {
+  .app > .canvas {
+    /* toolbar (74) + size line (52) + the visual at the full width (page padding 24 + stage sides 48) */
+    height: min(80vh, calc(126px + var(--canvas-extra, 0px) + (100vw - 72px) * var(--visual-ratio, 0.5625)));
+    min-height: 260px;
+  }
+  .app .toasts {
+    bottom: 16px;
+  }
+}
+
+/* narrow: the canvas hugs the visual, so "À propos" goes to the bottom corner, beside the size line */
+@media (max-width: 899px) {
+  .app .about-link {
+    top: auto;
+    bottom: 8px;
+    right: 10px;
+  }
+  .app .center-foot {
+    justify-content: flex-start;
+    padding: 0 84px 0 16px;
+  }
+  .app .center-foot-files {
+    display: none;
+  }
+}
+
+/* while the first-time hint sits under the visual, it owns that corner */
+.canvas:has(.stage-hint) .about-link {
+  opacity: 0;
+  pointer-events: none;
+}

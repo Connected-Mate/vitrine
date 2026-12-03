@@ -168,6 +168,9 @@ test('"Coller" reads the clipboard image; refusal is explained in French', async
 
 test('an image waiting in the clipboard is offered once when the page gets focus', async ({ page }) => {
   await fresh(page);
+  // an image left in the clipboard by an earlier test may be offered on load: put it aside
+  await page.waitForTimeout(700);
+  for (const close of await page.getByRole('button', { name: 'Ignorer' }).all()) await close.click();
   await putImageInClipboard(page, 1200, 700);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   const t = page.getByTestId('toast-info').filter({ hasText: 'presse-papier' });

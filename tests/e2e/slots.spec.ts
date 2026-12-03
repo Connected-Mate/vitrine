@@ -136,6 +136,8 @@ test('split ×2, one capture per image: two different images, one per slide', as
   await expect(page.getByTestId('image-row')).toHaveCount(2);
   await page.locator('[data-network-filter="x"]').click();
   await page.locator('[data-format="x-split-2"]').click();
+  // one card per slide exists for the single-card scenes
+  await page.locator('[data-scene="inclinee"]').click();
   await page.getByTestId('per-slide').click();
   await expect(page.getByTestId('stage-frame')).toHaveAttribute('data-slots', '2');
   // the last added image is selected: it is image 1, the other one image 2

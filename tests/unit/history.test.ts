@@ -139,3 +139,13 @@ describe('describeChange', () => {
     expect(r.caption).toBe('');
   });
 });
+
+describe('pointer gestures', () => {
+  it('two quick drags of the same thing are two steps', () => {
+    let h = emptyHistory<number>();
+    h = record(h, 0, 'axe Z', { group: 'style:rotZ', now: 0, gesture: 1 });
+    h = record(h, 5, 'axe Z', { group: 'style:rotZ', now: 50, gesture: 1 });
+    h = record(h, 10, 'axe Z', { group: 'style:rotZ', now: 100, gesture: 2 });
+    expect(h.past.map((e) => e.state)).toEqual([0, 10]);
+  });
+});

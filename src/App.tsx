@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format, hasSeam } from './core/formats';
 import { applyScene, loadPersisted, patchStyle, savePersisted, setLinked, styleFor, type Persisted, type Style } from './core/state';
 import { download, renderFormat, renderSlidesPng, scaleComposition, zipFiles, type ExportedFile } from './core/export';
@@ -21,6 +21,9 @@ import { SceneHandles } from './ui/SceneHandles';
 import { randomizeStyle } from './core/random';
 import { MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotNumber, slotsByImage } from './core/slots';
 import { SlotMenu } from './ui/SlotMenu';
+import { EXAMPLE_KEY, planAdd } from './core/addImages';
+import { MultiImageHint } from './ui/MultiImageHint';
+import './ui/Canvas.css';
 import { Icon } from './ui/controls';
 import { AgentButton } from './agent/AgentButton';
 
@@ -109,6 +112,8 @@ export default function App() {
   /** Slot indices in reading order; their count is the number of slots of the visual. */
   const [slotOrder, setSlotOrder] = useState<number[]>([0]);
   const slotCount = slotOrder.length;
+  const slotOrderRef = useRef(slotOrder);
+  slotOrderRef.current = slotOrder;
   const [slotMenu, setSlotMenu] = useState<{ index: number; at: { x: number; y: number } } | null>(null);
   const slotInput = useRef<HTMLInputElement>(null);
   const slotTarget = useRef(0);
@@ -220,6 +225,8 @@ export default function App() {
   const canRedo = histRef.current.future.length > 0;
 
   const current = images.find((i) => i.key === selectedKey) ?? images[0] ?? SAMPLE;
+  const travelRef = useRef(travel);
+  travelRef.current = travel;
   const src: SourceImage = current.src;
   const format: Format = FORMAT_BY_ID[p.active] ?? FORMATS[0];
   const comp = useMemo(() => composition(format, p.compensate), [format, p.compensate]);
@@ -243,36 +250,49 @@ export default function App() {
     return `Capture ${String(captureCount.current).padStart(2, '0')}`;
   }, []);
 
-  const adoptSource = useCallback(
-    (items: ImageItem[], mode: 'replace' | 'add', notes: string[] = []) => {
+  /**
+   * Add images: they join the Images list, then fill an empty slot of the visual
+   * (one showing the example or a repeat); only when every slot shows its own image
+   * does the new one take slot 1 — the old one stays in the list. `target` = the
+   * slot the file was dropped on (or picked / pasted from its menu): that slot only.
+   */
+  const addItems = useCallback(
+    (items: ImageItem[], notes: string[] = [], target?: number) => {
       if (!items.length) return;
-      const next = items[items.length - 1].src;
-      setImages((list) => {
-        if (mode === 'add') return [...list.filter((i) => i.key !== 'exemple'), ...items];
-        const at = list.findIndex((i) => i.key === selectedKey);
-        if (at < 0) return [...list, ...items];
-        return [...list.slice(0, at), ...items, ...list.slice(at + 1)];
-      });
-      setSelectedKey(items[items.length - 1].key);
-      const isTall = next.h / next.w > 1.35;
-      const propose = !proposedOnce.current;
+      const now = committed.current;
+      const order = slotOrderRef.current;
+      const plan = planAdd({ listKeys: now.images.map((i) => i.key), selectedKey: now.selectedKey, chosen: now.p.slots, order, newKeys: items.map((i) => i.key), target });
+      const byKey = new Map([...now.images, ...items].map((i) => [i.key, i]));
+      const multi = order.length > 1;
+      const num = (index: number) => slotNumber(order, index);
+      labelHint.current = items.length > 1 ? 'images ajoutées' : target !== undefined && plan.replaced !== null ? `image ${num(plan.replaced)} remplacée` : 'image ajoutée';
+      setImages(plan.listKeys.map((k) => byKey.get(k)!).filter(Boolean));
+      setSelectedKey(plan.selectedKey);
+      const main = byKey.get(plan.selectedKey)?.src;
+      const newMain = plan.selectedKey !== now.selectedKey && !!main;
+      const propose = !proposedOnce.current && !!main;
       setP((s) => {
-        let out = s;
-        if (propose) {
-          const prop = proposeFormats(next.w, next.h);
+        let out: Persisted = { ...s, slots: plan.chosen };
+        if (propose && main) {
+          const prop = proposeFormats(main.w, main.h);
           out = { ...out, active: prop.active, selected: prop.selected };
         }
         const st = styleFor(out, out.active);
-        if (isTall && st.frame !== 'none' && st.frame !== 'iphone') out = patchStyle(out, { frame: 'iphone' });
+        if (newMain && main && main.h / main.w > 1.35 && st.frame !== 'none' && st.frame !== 'iphone') out = patchStyle(out, { frame: 'iphone' });
         return out;
       });
       proposedOnce.current = true;
       notes.forEach((n) => toast('info', n, 5200));
     },
-    [toast, selectedKey],
+    [toast],
   );
 
   /** Read files into Images list items; unreadable files get a French error. */
+      const undoAction = { label: isMac ? 'Annuler ⌘Z' : 'Annuler', run: () => travelRef.current('undo') };
+      if (plan.replaced !== null && target !== undefined) toast('ok', `Image ${num(plan.replaced)} remplacée — l’ancienne reste dans Images.`, 6000, undoAction);
+      else if (plan.replaced !== null) toast('ok', `Image ajoutée — elle remplace l’image ${num(plan.replaced)} ici.`, 6500, undoAction);
+      else if (items.length > 1) toast('ok', `${items.length} images ajoutées.`, 3200);
+      else if (multi && now.images.some((i) => i.key !== EXAMPLE_KEY) && plan.placed[0]?.index != null && plan.placed[0].index !== 0) toast('ok', `Image ajoutée dans l’image ${num(plan.placed[0].index)}.`, 3200);
   const loadItems = useCallback(
     async (files: File[]) => {
       const items: ImageItem[] = [];
@@ -292,11 +312,12 @@ export default function App() {
   );
 
   const openFiles = useCallback(
-    async (files: File[], mode: 'replace' | 'add') => {
-      const { items, notes } = await loadItems(mode === 'replace' ? files.slice(0, 1) : files);
-      adoptSource(items, mode, notes);
+    // pasted, picked or dropped beside the slots: always added, never a silent replace
+    async (files: File[], _mode?: 'replace' | 'add') => {
+      const { items, notes } = await loadItems(files);
+      addItems(items, notes);
     },
-    [loadItems, adoptSource],
+    [loadItems, addItems],
   );
 
   /** Put files in one slot of the visual (and the following slots when there are several files). */
@@ -304,17 +325,10 @@ export default function App() {
     async (index: number, files: File[]) => {
       setSlotMenu(null);
       if (!files.length) return;
-      if (index <= 0) {
-        await openFiles(files.slice(0, 1), 'replace');
-        return;
-      }
-      const { items, notes } = await loadItems(files.slice(0, MAX_SLOTS - index));
-      if (!items.length) return;
-      setImages((list) => [...list, ...items]);
-      setP((s) => ({ ...s, slots: items.reduce((acc, it, j) => setSlot(acc, index + j, it.key), s.slots) }));
-      notes.forEach((n) => toast('info', n, 5200));
+      const { items, notes } = await loadItems(files.slice(0, MAX_SLOTS));
+      addItems(items, notes, Math.max(0, index));
     },
-    [openFiles, loadItems, toast],
+    [loadItems, addItems],
   );
 
   const chooseForSlot = useCallback((index: number, key: string) => {
@@ -329,6 +343,25 @@ export default function App() {
         const rest = list.filter((i) => i.key !== key);
         const out = rest.length ? rest : [SAMPLE];
         if (key === selectedKey) setSelectedKey(out[Math.max(0, list.findIndex((i) => i.key === key) - 1)]?.key ?? out[0].key);
+  /** "Remplacer" on a row of the Images list: the picked file takes that image's place everywhere. */
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef('');
+  const replaceImage = useCallback(
+    async (key: string, files: File[]) => {
+      const { items, notes } = await loadItems(files.slice(0, 1));
+      const it = items[0];
+      if (!it) return;
+      const old = committed.current.images.find((i) => i.key === key);
+      labelHint.current = 'image remplacée';
+      setImages((list) => list.map((i) => (i.key === key ? it : i)));
+      setSelectedKey((k) => (k === key ? it.key : k));
+      setP((s) => ({ ...s, slots: s.slots.map((k) => (k === key ? it.key : k)) }));
+      toast('ok', `${old?.name ?? 'Image'} remplacée par ${it.name}.`, 5200, { label: isMac ? 'Annuler ⌘Z' : 'Annuler', run: () => travelRef.current('undo') });
+      notes.forEach((n) => toast('info', n, 5200));
+    },
+    [loadItems, toast],
+  );
+
         setP((s) => ({ ...s, slots: pruneSlots(s.slots, out.map((i) => i.key)) }));
         return out;
       });
@@ -347,7 +380,7 @@ export default function App() {
         return;
       }
       e.preventDefault();
-      void openFiles([file], 'replace');
+      void openFiles([file], 'add');
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -358,7 +391,7 @@ export default function App() {
     try {
       const file = await readClipboardImage();
       seenClip.current.add(await fingerprint(file));
-      await openFiles([file], 'replace');
+      await openFiles([file], 'add');
     } catch (e) {
       toast('error', e instanceof ClipboardError ? e.message : CLIPBOARD_MSG.denied, 5200);
     }
@@ -402,7 +435,7 @@ export default function App() {
           label: 'Utiliser',
           run: () => {
             dismiss(id);
-            void openFiles([file], 'replace');
+            void openFiles([file], 'add');
           },
         });
       } catch {
@@ -450,11 +483,7 @@ export default function App() {
       // dropped on one screenshot of the visual: the stage already gave it to that slot
       if ((e as DragEvent & { vitrineSlot?: boolean }).vitrineSlot) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length > 1) void openFiles(files, 'add');
-      else {
-        const f = firstFile(e.dataTransfer?.files);
-        if (f) void openFiles([f], 'replace');
-      }
+      if (files.length) void openFiles(files, 'add');
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragover', over);
@@ -671,11 +700,20 @@ export default function App() {
             labelHint.current = 'tirage au hasard';
             setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)));
           }}
+          onReplaceImage={(key) => {
+            replaceTarget.current = key;
+            replaceInput.current?.click();
+          }}
           onCollapse={() => setLeftOpen(false)}
         />
       )}
 
-      <main className="canvas" aria-label="Aperçu">
+      <main
+        className="canvas"
+        aria-label="Aperçu"
+        // narrow screens: the canvas is as tall as the visual needs (see Canvas.css)
+        style={{ '--visual-ratio': comp.H / comp.W, '--canvas-extra': showStrip ? '92px' : '0px' } as CSSProperties}
+      >
         <div className="canvas-toolbar">
           <div className="toolbar-start">
             {!leftOpen && (
@@ -899,6 +937,23 @@ export default function App() {
       </main>
 
       {rightOpen && (
+        <input
+          ref={replaceInput}
+          type="file"
+          accept="image/*"
+          hidden
+          data-testid="replace-file-input"
+          onChange={(e) => {
+            void replaceImage(replaceTarget.current, Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
+        {p.view === 'visual' && slotCount === 1 && images.filter((i) => i.key !== EXAMPLE_KEY).length >= 2 && (
+          <MultiImageHint
+            count={images.filter((i) => i.key !== EXAMPLE_KEY).length}
+            onScene={(id) => setP((s) => patchStyle(s, (st) => applyScene(st, id, tall)))}
+          />
+        )}
         <RightPanel
           style={style}
           onStyle={setStyle}

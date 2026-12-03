@@ -249,15 +249,16 @@ test('images: add several, pick one, remove them; the example comes back', async
   const rows = page.getByTestId('image-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toHaveAttribute('data-selected', 'true');
+  // the last of the batch is image 1; the example has left the list
   await expect(page.locator('.center-foot')).toContainText('reglages.png');
   await page.getByRole('button', { name: 'Utiliser accueil.png' }).click();
   await expect(page.locator('.center-foot')).toContainText('accueil.png');
-  await page.getByRole('button', { name: 'Retirer accueil.png' }).click({ force: true });
-  await page.getByRole('button', { name: 'Retirer reglages.png' }).click({ force: true });
+  await page.getByRole('button', { name: 'Supprimer accueil.png' }).click({ force: true });
+  await page.getByRole('button', { name: 'Supprimer reglages.png' }).click({ force: true });
   await loadSample(page);
 });
 
-test('dropping on the canvas replaces the selected image; a pasted image is named Capture 01', async ({ page }) => {
+test('a pasted image replaces the example and is named Capture 01', async ({ page }) => {
   await fresh(page);
   const b64 = makePng(900, 600).toString('base64');
   await page.evaluate(async (b) => {

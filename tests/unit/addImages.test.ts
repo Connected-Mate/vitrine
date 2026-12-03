@@ -51,12 +51,13 @@ describe('planAdd', () => {
     expect(shown(p, 3)).toEqual(['a', 'c', 'b']);
   });
 
-  it('extra images beyond the slots only join the list', () => {
+  it('a batch that does not fit: the last one is image 1, the others only join the list', () => {
     const p = planAdd({ listKeys: ['a'], selectedKey: 'a', chosen: [], order: [0], newKeys: ['b', 'c'] });
     expect(p.placed).toEqual([
-      { key: 'b', index: 0 },
-      { key: 'c', index: null },
+      { key: 'b', index: null },
+      { key: 'c', index: 0 },
     ]);
+    expect(p.replaced).toBe(0);
     expect(p.listKeys).toEqual(['a', 'b', 'c']);
   });
 
@@ -95,5 +96,32 @@ describe('planAdd with a target outside the numbered slots', () => {
     expect(p.selectedKey).toBe('a');
     expect(p.chosen[6]).toBe('bg');
     expect(p.replaced).toBeNull();
+  });
+});
+
+describe('planAdd follows reading order', () => {
+  it('split ×2 from the example: the last file is image 1 (left), the first image 2', () => {
+    const p = planAdd({ listKeys: [EX], selectedKey: EX, chosen: [], order: [0, 1], newKeys: ['bleue', 'rouge'] });
+    expect(shown(p, 2)).toEqual(['rouge', 'bleue']);
+    expect(p.listKeys).toEqual(['bleue', 'rouge']);
+  });
+  it('duo with one image and a batch of two: one fills the free slot, the last takes slot 1', () => {
+    const p = planAdd({ listKeys: ['a'], selectedKey: 'a', chosen: [], order: [1, 0], newKeys: ['b', 'c'] });
+    expect(shown(p, 2)).toEqual(['c', 'b']);
+    expect(p.replaced).toBe(0);
+    expect(p.listKeys).toEqual(['a', 'b', 'c']);
+  });
+  it('Avant / Après from the example: the first file is Avant (read first), the second Après', () => {
+    // slot 1 (index 1) is on the left and read first; index 0 (selected) is on the right
+    const p = planAdd({ listKeys: [EX], selectedKey: EX, chosen: [], order: [1, 0], newKeys: ['avant', 'apres'] });
+    expect(p.listKeys).toEqual(['avant', 'apres']);
+    const s = shown(p, 2);
+    expect(s[1]).toBe('avant');
+    expect(s[0]).toBe('apres');
+  });
+  it('one paste on Avant / Après from the example: the example leaves, the image shows in both', () => {
+    const p = planAdd({ listKeys: [EX], selectedKey: EX, chosen: [], order: [1, 0], newKeys: ['a'] });
+    expect(p.listKeys).toEqual(['a']);
+    expect(shown(p, 2)).toEqual(['a', 'a']);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balance, bounds, cardQuad, moveBy, resetGeometry, tiltBy, wheelFactor, zoomBy, type Placement } from '../../src/core/manipulate';
+import { balance, bounds, cardQuad, clipSegment, edgeTiltBy, rotateBy, moveBy, resetGeometry, tiltBy, wheelFactor, zoomBy, type Placement } from '../../src/core/manipulate';
 import { scaleComposition, scaledName } from '../../src/core/export';
 import { DEFAULT_STYLE, SCENE_BY_ID, applyScene } from '../../src/core/state';
 
@@ -78,5 +78,28 @@ describe('export 2×', () => {
     expect(c).toEqual({ W: 5052, H: 2142, gap: 12, tiles: [{ x: 0, y: 0, w: 2520, h: 2142 }, { x: 2532, y: 0, w: 2520, h: 2142 }] });
     expect(scaledName('x-split-2_1.png', 2)).toBe('x-split-2_1@2x.png');
     expect(scaledName('x-single.jpg', 1)).toBe('x-single.jpg');
+  });
+});
+
+describe('rotate and edge tilt handles', () => {
+  it('rotateBy follows the angle, wraps the shortest way and snaps with Shift', () => {
+    expect(rotateBy(0, 0, Math.PI / 18)).toBe(10);
+    expect(rotateBy(-16, 0, Math.PI / 18)).toBe(-6);
+    expect(rotateBy(0, Math.PI - 0.05, -Math.PI + 0.05)).toBe(Math.round((0.1 * 180) / Math.PI));
+    expect(rotateBy(0, 0, (22 * Math.PI) / 180, true)).toBe(15);
+    expect(rotateBy(40, 0, 1)).toBe(45);
+  });
+  it('edgeTiltBy: pulling the right edge out lowers Axe Y, the bottom edge raises Axe X', () => {
+    expect(edgeTiltBy('y', 0, 40)).toBe(-14);
+    expect(edgeTiltBy('x', 0, 40)).toBe(14);
+    expect(edgeTiltBy('y', 0, 40, true)).toBe(-15);
+    expect(edgeTiltBy('x', 50, 400)).toBe(60);
+  });
+  it('clipSegment keeps the visible part of an edge', () => {
+    expect(clipSegment({ x: -10, y: 5 }, { x: 10, y: 5 }, 0, 0, 20, 20)).toEqual([
+      { x: 0, y: 5 },
+      { x: 10, y: 5 },
+    ]);
+    expect(clipSegment({ x: -10, y: -5 }, { x: 10, y: -5 }, 0, 0, 20, 20)).toBeNull();
   });
 });

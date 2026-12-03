@@ -1,0 +1,157 @@
+/* ───────── capture handles: rotate (Axe Z), edges (Axe X / Y), live readout, first-time hint ───────── */
+
+.stage-frame .stage-handle-rotate {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  color: var(--fg);
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M18.5 12.4A6.5 6.5 0 1 1 16.3 7.3' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M17 3.5v4.4h-4.4' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M18.5 12.4A6.5 6.5 0 1 1 16.3 7.3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M17 3.5v4.4h-4.4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+}
+.stage-frame.is-rotate,
+.stage-frame.is-rotate * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M18.5 12.4A6.5 6.5 0 1 1 16.3 7.3' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M17 3.5v4.4h-4.4' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M18.5 12.4A6.5 6.5 0 1 1 16.3 7.3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M17 3.5v4.4h-4.4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grabbing;
+}
+
+/* an edge handle: a round hit area holding a short pill laid along the edge */
+.stage-frame .stage-handle-edge,
+.stage-frame.is-draggable:hover .stage-handle-edge {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background: none;
+  box-shadow: none;
+}
+.stage-frame .stage-handle-edge i {
+  display: block;
+  width: 28px;
+  height: 8px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(13, 13, 13, 0.18), 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: background-color 0.12s ease;
+}
+.stage-frame .stage-handle-edge:hover i {
+  background: var(--fg);
+}
+.stage-frame .stage-handle-edge.is-y {
+  cursor: ew-resize;
+}
+.stage-frame .stage-handle-edge.is-x {
+  cursor: ns-resize;
+}
+.stage-frame.is-edgey,
+.stage-frame.is-edgey * {
+  cursor: ew-resize;
+}
+.stage-frame.is-edgex,
+.stage-frame.is-edgex * {
+  cursor: ns-resize;
+}
+.stage-frame.is-draggable:hover .stage-handle-edge,
+.stage-frame.is-draggable:focus-visible .stage-handle-edge,
+.stage-frame.is-edgex .stage-handle-edge,
+.stage-frame.is-edgey .stage-handle-edge,
+.stage-frame.is-rotate .stage-handle,
+.stage-frame.is-edgex .stage-handle,
+.stage-frame.is-edgey .stage-handle,
+.stage-frame.is-rotate .stage-outline,
+.stage-frame.is-edgex .stage-outline,
+.stage-frame.is-edgey .stage-outline {
+  opacity: 1;
+}
+.stage-frame.is-rotate .stage-handle-rotate,
+.stage-frame .stage-handle-rotate:hover,
+.stage-frame .stage-handle-scale:hover {
+  background: var(--fg);
+  color: #fff;
+}
+.stage-frame.is-edgex .stage-handle-edge.is-x i,
+.stage-frame.is-edgey .stage-handle-edge.is-y i {
+  background: var(--fg);
+}
+.stage-frame .stage-handle-edge:hover {
+  background: none;
+}
+
+/* handles' own tooltips: below the handle, never clipped by the cursor */
+.stage-frame .stage-handle[data-tip]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.stage-readout {
+  position: absolute;
+  z-index: 4;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: #fff;
+  font: 600 11.5px/16px Geist, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+}
+
+.stage-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 5px 5px 12px;
+  border-radius: 12px;
+  background: var(--fg);
+  color: rgba(255, 255, 255, 0.82);
+  font: 500 12px/17px Geist, sans-serif;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.5);
+  cursor: default;
+  animation: hint-in 0.35s cubic-bezier(0.23, 1, 0.32, 1) both 0.4s;
+}
+.stage-hint b {
+  color: #fff;
+  font-weight: 600;
+}
+.stage-hint button {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--fg);
+  font: 600 12px/24px Geist, sans-serif;
+  cursor: pointer;
+}
+.stage-hint button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+/* the hint takes the place of the size line under the visual while it shows */
+.canvas-frame:has(.stage-hint) .center-foot {
+  opacity: 0;
+}
+@media (max-width: 560px) {
+  .stage-hint {
+    font-size: 11px;
+    line-height: 15px;
+    bottom: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-hint {
+    animation: none;
+  }
+}

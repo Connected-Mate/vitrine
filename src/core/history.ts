@@ -45,7 +45,9 @@ export function record<T>(h: History<T>, before: T, label: string, o: RecordOpts
   const gesture = o.gesture ?? 0;
   const win = o.windowMs ?? COALESCE_MS;
   const l = h.last;
-  const merge = !!l && !l.closed && l.group === o.group && h.past.length > 0 && ((gesture !== 0 && gesture === l.gesture) || o.now - l.at < win);
+  // a pointer gesture is one step, however quick the next one comes; other changes merge by time
+  const sameBurst = gesture !== 0 || (l?.gesture ?? 0) !== 0 ? gesture === l?.gesture : o.now - (l?.at ?? 0) < win;
+  const merge = !!l && !l.closed && l.group === o.group && h.past.length > 0 && sameBurst;
   const last = { group: o.group, at: o.now, gesture, closed: !!o.close };
   if (merge) return { past: h.past, future: [], last };
   const limit = o.limit ?? HISTORY_LIMIT;

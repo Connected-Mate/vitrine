@@ -4,9 +4,10 @@ import type { Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
-import { anchorOf, cardQuad, LIMITS, moveBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
+import { anchorOf, cardQuad, clipSegment, edgeTiltBy, LIMITS, moveBy, rotateBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
 import { dragOut } from '../core/dragOut';
 import { readingOrder, slotAt, slotNumber, type SlotShape } from '../core/slots';
+import './Interactions.css';
 
 export interface Clock {
   /** Seconds shown when paused, and the frame every export uses. */
@@ -61,7 +62,75 @@ interface StageProps {
 type Drag =
   | { mode: 'move'; x: number; y: number; posX: number; posY: number; id: number }
   | { mode: 'tilt'; x: number; y: number; rotX: number; rotY: number; id: number }
-  | { mode: 'scale'; cx: number; cy: number; d0: number; zoom: number; id: number };
+  | { mode: 'scale'; cx: number; cy: number; d0: number; zoom: number; id: number }
+  /** Rotate handle: turn around the card's centre (frame pixels), Axe Z. */
+  | { mode: 'rotate'; cx: number; cy: number; a0: number; rotZ: number; id: number }
+  /** Edge handle: tilt in perspective; (ux, uy) = the card's own axis across that edge. */
+  | { mode: 'edgex' | 'edgey'; x: number; y: number; ux: number; uy: number; start: number; id: number };
+
+/** First-time hint near the capture, until the first gesture (remembered in this browser). */
+const HINT_KEY = 'vitrine:hint-manip';
+const hintSeen = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** Keep handles this many CSS pixels inside the visual. */
+const EDGE_M = 12;
+
+interface Handles {
+  scale: { x: number; y: number };
+  rotate: { x: number; y: number };
+  edges: { side: 'top' | 'right' | 'bottom' | 'left'; x: number; y: number; angle: number }[];
+  centre: { x: number; y: number };
+  /** Unit vectors of the card's own axes on screen: left → right, top → bottom. */
+  u: { x: number; y: number };
+  v: { x: number; y: number };
+}
+
+/** Where the handles go: on the visible part of the card, never two on the same spot. */
+function handlesFor(quad: { x: number; y: number }[], W: number, H: number): Handles {
+  const [x0, y0, x1, y1] = [EDGE_M, EDGE_M, W - EDGE_M, H - EDGE_M];
+  const inRect = (p: { x: number; y: number }) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+  const clampPt = (p: { x: number; y: number }) => ({ x: Math.max(x0, Math.min(x1, p.x)), y: Math.max(y0, Math.min(y1, p.y)) });
+  const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const unit = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+  };
+  const centre = { x: quad.reduce((s, q) => s + q.x, 0) / 4, y: quad.reduce((s, q) => s + q.y, 0) / 4 };
+  const u = unit(mid(quad[0], quad[3]), mid(quad[1], quad[2]));
+  const v = unit(mid(quad[0], quad[1]), mid(quad[3], quad[2]));
+  // scale: the bottom-right corner, or the first corner that is on screen
+  const sc = [2, 3, 1, 0].map((i) => quad[i]).find(inRect) ?? clampPt(quad[2]);
+  // rotate: just outside a corner (top-right first), away from the scale handle
+  const far = (p: { x: number; y: number }) => Math.hypot(p.x - sc.x, p.y - sc.y) > 34;
+  const outside = (i: number) => {
+    const d = unit(centre, quad[i]);
+    return { x: quad[i].x + d.x * 22, y: quad[i].y + d.y * 22 };
+  };
+  const rot = [1, 0, 3, 2].map(outside).find((p) => inRect(p) && far(p)) ?? [1, 0, 3, 2].map((i) => clampPt(outside(i))).find(far) ?? clampPt({ x: sc.x - 40, y: sc.y - 40 });
+  const sides = [
+    ['top', 0, 1],
+    ['right', 1, 2],
+    ['bottom', 2, 3],
+    ['left', 3, 0],
+  ] as const;
+  const edges: Handles['edges'] = [];
+  for (const [side, a, b] of sides) {
+    const seg = clipSegment(quad[a], quad[b], x0, y0, x1, y1);
+    if (!seg || Math.hypot(seg[1].x - seg[0].x, seg[1].y - seg[0].y) < 40) continue;
+    const m = mid(seg[0], seg[1]);
+    if (Math.hypot(m.x - sc.x, m.y - sc.y) < 26 || Math.hypot(m.x - rot.x, m.y - rot.y) < 26) continue;
+    edges.push({ side, x: m.x, y: m.y, angle: (Math.atan2(quad[b].y - quad[a].y, quad[b].x - quad[a].x) * 180) / Math.PI });
+  }
+  return { scale: sc, rotate: rot, edges, centre, u, v };
+}
+
+const fmtDeg = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}°`;
 
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
@@ -77,6 +146,18 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const [slots, setSlots] = useState<SlotShape[]>([]);
   const [hotSlot, setHotSlot] = useState<number | null>(null);
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  /** Live value next to the pointer while rotating or tilting by a handle. */
+  const [readout, setReadout] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [hint, setHint] = useState(() => !hintSeen());
+  const moved = useRef(false);
+  const doneHint = () => {
+    setHint(false);
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      /* not remembered: shown again next time */
+    }
+  };
   const clickTimer = useRef(0);
 
   useLayoutEffect(() => {
@@ -204,11 +285,26 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       const pl = latest.current.placement;
       const anchor = pl ? anchorOf(pl, style.fit) : { x: 0, y: 0, w: comp.W, h: comp.H };
       const r = moveBy(d, (e.clientX - d.x) / k, (e.clientY - d.y) / k, anchor, !e.altKey);
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) moved.current = true;
       setGuides((g) => (g.x === r.snapX && g.y === r.snapY ? g : { x: r.snapX, y: r.snapY }));
       cb({ posX: r.posX, posY: r.posY });
     } else if (d.mode === 'tilt') {
       cb(tiltBy(d, e.clientX - d.x, e.clientY - d.y));
-    } else {
+    } else if (d.mode === 'rotate') {
+      const rect = frameEl.current!.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const rotZ = rotateBy(d.rotZ, d.a0, Math.atan2(py - d.cy, px - d.cx), e.shiftKey);
+      cb({ rotZ });
+      setReadout({ x: px, y: py, text: `Axe Z ${fmtDeg(rotZ)}` });
+    } else if (d.mode === 'edgex' || d.mode === 'edgey') {
+      const along = (e.clientX - d.x) * d.ux + (e.clientY - d.y) * d.uy;
+      const axis = d.mode === 'edgex' ? 'x' : 'y';
+      const val = edgeTiltBy(axis, d.start, along, e.shiftKey);
+      cb(axis === 'x' ? { rotX: val } : { rotY: val });
+      const rect = frameEl.current!.getBoundingClientRect();
+      setReadout({ x: e.clientX - rect.left, y: e.clientY - rect.top, text: `Axe ${axis.toUpperCase()} ${fmtDeg(val)}` });
+    } else if (d.mode === 'scale') {
       const rect = frameEl.current!.getBoundingClientRect();
       const dist = Math.hypot(e.clientX - rect.left - d.cx, e.clientY - rect.top - d.cy);
       cb({ zoom: zoomBy(d.zoom, dist / Math.max(4, d.d0)) });
@@ -216,8 +312,13 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   };
 
   const endDrag = () => {
+    const d = dragRef.current;
+    // the first real gesture on the capture: the hint has done its job
+    if (d && hint && (d.mode !== 'move' || moved.current)) doneHint();
+    moved.current = false;
     dragRef.current = null;
     setDrag(null);
+    setReadout(null);
     setGuides({ x: false, y: false });
   };
 
@@ -299,7 +400,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const order = readingOrder(slots, style.layout === 'stack');
   // the card's outline and handles, in CSS pixels of the displayed visual
   const quad = placement ? cardQuad(placement).map((q) => ({ x: q.x * k, y: q.y * k })) : null;
-  const inside = (v: number, max: number) => Math.max(9, Math.min(max - 9, v));
+  const hs = quad ? handlesFor(quad, dispW, dispH) : null;
   const anchor = placement ? anchorOf(placement, style.fit) : null;
   const tileHoles = n > 1 ? comp.tiles.map((t) => `M${t.x * k} ${t.y * k}h${t.w * k}v${t.h * k}h${-t.w * k}z`).join('') : '';
 
@@ -312,7 +413,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         tabIndex={onStyle ? 0 : undefined}
         role={onStyle ? 'group' : undefined}
         aria-roledescription={onStyle ? 'zone de manipulation' : undefined}
-        aria-label={onStyle ? `${label}. Glisse pour déplacer la capture, molette pour zoomer, Maj et glisser pour l’incliner, double-clic pour revenir. Au clavier : flèches, + et −, 0.` : undefined}
+        aria-label={onStyle ? `${label}. Glisse pour déplacer la capture, molette pour zoomer, poignée ronde pour tourner, bords pour incliner, Maj et glisser pour l’incliner, double-clic pour revenir. Au clavier : flèches, + et −, 0.` : undefined}
         data-testid="stage-frame"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -412,15 +513,15 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
             ),
           )}
 
-        {quad && onStyle && placement && (
+        {hs && onStyle && placement && (
           <>
             <span
               className="stage-handle stage-handle-scale"
               data-stage-handle="scale"
               data-testid="handle-scale"
-              title="Glisser pour agrandir ou réduire"
+              data-tip="Agrandir"
               aria-hidden="true"
-              style={{ left: inside(quad[2].x, dispW), top: inside(quad[2].y, dispH) }}
+              style={{ left: hs.scale.x, top: hs.scale.y }}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.stopPropagation();
@@ -431,28 +532,68 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
               }}
             />
             <span
-              className="stage-handle stage-handle-tilt"
-              data-stage-handle="tilt"
-              data-testid="handle-tilt"
-              title="Glisser pour incliner en 3D (ou Maj + glisser n’importe où)"
+              className="stage-handle stage-handle-rotate"
+              data-stage-handle="rotate"
+              data-testid="handle-rotate"
+              data-tip="Tourner · Maj : par 15°"
               aria-hidden="true"
-              style={{ left: inside(quad[1].x, dispW), top: inside(quad[1].y, dispH) }}
+              style={{ left: hs.rotate.x, top: hs.rotate.y }}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.stopPropagation();
-                startDrag(e, { mode: 'tilt', x: e.clientX, y: e.clientY, rotX: style.rotX, rotY: style.rotY, id: e.pointerId });
+                const rect = frameEl.current!.getBoundingClientRect();
+                const { x: cx, y: cy } = hs.centre;
+                startDrag(e, { mode: 'rotate', cx, cy, a0: Math.atan2(e.clientY - rect.top - cy, e.clientX - rect.left - cx), rotZ: style.rotZ, id: e.pointerId });
               }}
             >
-              <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true">
-                <path d="M3.5 8a4.5 4.5 0 0 1 8.2-2.6M12.5 8a4.5 4.5 0 0 1-8.2 2.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                <path d="M11.9 2.6v2.9H9M4.1 13.4v-2.9H7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path d="M13 8.2A5 5 0 1 1 11.3 4.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                <path d="M11.8 1.6v3.3H8.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
+            {hs.edges.map((ed) => {
+              const axis = ed.side === 'left' || ed.side === 'right' ? 'y' : 'x';
+              const dir = axis === 'y' ? hs.u : hs.v;
+              return (
+                <span
+                  key={ed.side}
+                  className={`stage-handle stage-handle-edge is-${axis}`}
+                  data-stage-handle={`edge-${ed.side}`}
+                  data-testid={`handle-edge-${ed.side}`}
+                  data-tip={axis === 'y' ? 'Incliner (gauche / droite)' : 'Incliner (haut / bas)'}
+                  aria-hidden="true"
+                  style={{ left: ed.x, top: ed.y }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    startDrag(e, { mode: axis === 'y' ? 'edgey' : 'edgex', x: e.clientX, y: e.clientY, ux: dir.x, uy: dir.y, start: axis === 'y' ? style.rotY : style.rotX, id: e.pointerId });
+                  }}
+                >
+                  <i style={{ transform: `rotate(${ed.angle}deg)` }} />
+                </span>
+              );
+            })}
           </>
+        )}
+
+        {readout && (
+          <span className="stage-readout" data-testid="stage-readout" aria-hidden="true" style={{ left: Math.min(dispW - 60, readout.x + 16), top: Math.max(14, readout.y - 26) }}>
+            {readout.text}
+          </span>
         )}
 
         {overlay?.({ dispW, dispH, visualW: comp.W, visualH: comp.H })}
       </div>
+        {hint && onStyle && placement && (
+        <div className="stage-hint" data-testid="stage-hint" data-stage-handle="hint" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <span>
+            Glisse pour déplacer · <b>coin</b> pour agrandir · <b>⟳</b> pour tourner · <b>bords</b> pour incliner
+          </span>
+          <button type="button" aria-label="Compris, masquer l’astuce" data-testid="stage-hint-close" onClick={doneHint}>
+            OK
+          </button>
+        </div>
+      )}
     </div>
   );
 }
