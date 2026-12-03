@@ -1,8 +1,8 @@
 import { NETWORK_LABEL, type Composition, type Format, type Rect } from './formats';
 
 /**
- * Where a network crops what it shows, so the visual can keep the important part
- * inside ("Zone visible sur X").
+ * Where a network crops what it shows, so auto-fit can keep the capture inside it.
+ * Internal only: nothing of it is drawn on the canvas.
  *
  * X (research in formats.ts, plus Alex's composer screenshot):
  *  - feed carousel (2 images or more): each slide shown whole between 3:4 and 4:3,
@@ -58,8 +58,6 @@ export interface CropGuide {
   rects: Rect[];
   /** Outer box of the shown parts: what auto-fit keeps the capture inside. */
   envelope: Rect;
-  /** "Zone visible sur X". */
-  label: string;
   /** Network name, for messages. */
   network: string;
 }
@@ -80,8 +78,5 @@ export function cropGuideFor(f: Format, comp: Composition): CropGuide | null {
   const y = Math.min(...rects.map((r) => r.y));
   const envelope = { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
   const network = NETWORK_LABEL[f.network];
-  return { rects, envelope, label: `Zone visible sur ${network}`, network };
+  return { rects, envelope, network };
 }
-
-/** Is the guide on by default for this format? X only (the other crops are shown anyway). */
-export const guideOnByDefault = (f: Format) => f.network === 'x';

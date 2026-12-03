@@ -392,7 +392,8 @@ export function sanitize(raw: unknown): Persisted {
     view: oneOf(r.view, ['visual', 'feed'] as const, d.view),
     feedTheme: oneOf(r.feedTheme, ['dark', 'light'] as const, d.feedTheme),
     exportType: oneOf(r.exportType, ['png', 'jpg'] as const, d.exportType),
-    compensate: typeof r.compensate === 'boolean' ? r.compensate : d.compensate,
+    // the gap-compensation switch left the interface: always off, whatever was stored
+    compensate: d.compensate,
     animate: typeof r.animate === 'boolean' ? r.animate : d.animate,
     linked: typeof r.linked === 'boolean' ? r.linked : d.linked,
     perFormat,

@@ -234,9 +234,9 @@ T = {
   "scene_alt": "Rendu de la scène {name} dans Vitrine : {detail}.",
   "c_eyebrow": "Carrousels", "c_title": "Coupé en trois, lu d’un seul tenant.",
   "c_points": [
-    "Choisis X en 2, 3 ou 4 images, un panorama Instagram ou un document LinkedIn : Vitrine trace les lignes de coupe et numérote chaque image.",
+    "Choisis X en 2, 3 ou 4 images, un panorama Instagram ou un document LinkedIn : Vitrine te montre chaque image en bloc, côte à côte, telle qu’elle partira.",
     "Dans le fil, on fait glisser le carrousel : chaque image continue la précédente, sans raccord visible.",
-    "Sur X, un fin écart sépare les images. Active « Compenser l’écart de X » : l’image suivante reprend pile là où la précédente s’arrête.",
+    "Sur X, les images en 2 sont au format 7:8 : X les affiche entières, dans la fenêtre de publication comme dans le fil. Ce que tu vois dans Vitrine, c’est ce que verront tes abonnés.",
   ],
   "c_switch": "Compenser l’écart de X",
   "c_switch_note": "Ici l’écart est grossi pour qu’on le voie. Le réglage ne change rien sur Instagram ni LinkedIn, dont les carrousels n’ont pas d’écart.",
@@ -324,9 +324,9 @@ T = {
   "scene_alt": "The {name} scene rendered in Vitrine: {detail}.",
   "c_eyebrow": "Carousels", "c_title": "Cut in three, read as one.",
   "c_points": [
-    "Pick X in 2, 3 or 4 images, an Instagram panorama or a LinkedIn document: Vitrine draws the cut lines and numbers every image.",
+    "Pick X in 2, 3 or 4 images, an Instagram panorama or a LinkedIn document: Vitrine shows each image as its own block, side by side, exactly as it will be exported.",
     "In the feed, people swipe through: each image picks up where the last one left off, no visible seam.",
-    "On X, a thin gap sits between images. Turn on “Compenser l’écart de X” (make up for the X gap) and the next image starts exactly where the previous one stops.",
+    "On X, 2-image posts use 7:8 images, which X shows whole, in the composer and in the feed. What you see in Vitrine is what your followers will see.",
   ],
   "c_switch": "Make up for the X gap",
   "c_switch_note": "The gap is exaggerated here so you can see it. The switch changes nothing on Instagram or LinkedIn, whose carousels have no gap.",

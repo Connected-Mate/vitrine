@@ -215,18 +215,3 @@ export function fitInside(p: Placement, style: Style, safe: Rect, pad = 0): Part
   };
 }
 
-/**
- * While dragging: a box `b` (visual pixels) close to an edge of `safe` snaps onto it.
- * Returns the shift to apply and which edges snapped.
- */
-export function snapToSafe(b: Rect, safe: Rect, dist: number): { dx: number; dy: number; x: 'left' | 'right' | null; y: 'top' | 'bottom' | null } {
-  let dx = 0;
-  let dy = 0;
-  let x: 'left' | 'right' | null = null;
-  let y: 'top' | 'bottom' | null = null;
-  if (Math.abs(b.x - safe.x) < dist) [dx, x] = [safe.x - b.x, 'left'];
-  else if (Math.abs(b.x + b.w - (safe.x + safe.w)) < dist) [dx, x] = [safe.x + safe.w - (b.x + b.w), 'right'];
-  if (Math.abs(b.y - safe.y) < dist) [dy, y] = [safe.y - b.y, 'top'];
-  else if (Math.abs(b.y + b.h - (safe.y + safe.h)) < dist) [dy, y] = [safe.y + safe.h - (b.y + b.h), 'bottom'];
-  return { dx, dy, x, y };
-}

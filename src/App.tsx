@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format, hasSeam } from './core/formats';
+import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format } from './core/formats';
 import { applyScene, loadPersisted, patchStyle, savePersisted, setLinked, styleFor, type Persisted, type Style } from './core/state';
 import { download, renderFormat, renderSlidesPng, scaleComposition, zipFiles, type ExportedFile } from './core/export';
 import { emptyHistory, record, redo, undo, type History } from './core/history';
@@ -7,7 +7,7 @@ import { describeChange, restoreInto, type Snapshot } from './core/changes';
 import { dragOut } from './core/dragOut';
 import { SlideStrip, type StripSlide } from './ui/SlideStrip';
 import { balance, fitInside, resetGeometry, type Placement } from './core/manipulate';
-import { cropGuideFor, guideOnByDefault } from './core/cropGuide';
+import { cropGuideFor } from './core/cropGuide';
 import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, imageFromItems, imageSize, readClipboardImage } from './core/clipboard';
 import { firstFile, InputError, loadImageFile } from './core/input';
 import { sourceFromDrawable, type SourceImage } from './render/card';
@@ -722,7 +722,6 @@ export default function App() {
 
   const network = format.network === 'web' ? 'x' : format.network;
   const label = `${NETWORK_LABEL[format.network]} · ${format.name}`;
-  const anySplit = hasSeam(format) || p.selected.some((id) => FORMAT_BY_ID[id] && hasSeam(FORMAT_BY_ID[id]));
   const mode: 'play' | 'static' = p.animate ? 'play' : 'static';
   const setMode = (m: typeof mode) => setP((s) => ({ ...s, animate: m === 'play' }));
   const MODES: { value: typeof mode; label: string; icon: ReactNode }[] = [
@@ -740,46 +739,25 @@ export default function App() {
     setP((s) => patchStyle(s, (st) => ({ ...st, ...balance(pl, st) })));
   }, []);
 
-  // ───── crop guide: the part of the visual the network really shows (X crops its previews) ─────
-  const cropGuide = useMemo(() => cropGuideFor(format, comp), [format, comp]);
-  const [guidePrefs, setGuidePrefs] = useState<Record<string, boolean>>(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem('vitrine:crop-guide') ?? '{}');
-      return v && typeof v === 'object' ? v : {};
-    } catch {
-      return {};
-    }
-  });
-  const guideOn = !!cropGuide && (guidePrefs[format.network] ?? guideOnByDefault(format));
-  const activeGuide = guideOn ? cropGuide : null;
-  const toggleGuide = useCallback(() => {
-    setGuidePrefs((g) => {
-      const next = { ...g, [format.network]: !(g[format.network] ?? guideOnByDefault(format)) };
-      try {
-        localStorage.setItem('vitrine:crop-guide', JSON.stringify(next));
-      } catch {
-        /* not remembered */
-      }
-      return next;
-    });
-  }, [format]);
-  // Auto-fit: when the format, scene or image changes (or the guide is turned on), keep the capture
-  // inside the shown part. Its own undo step, so ⌘Z gives the old placement back; dragging stays free.
+  // ───── X crops its previews a little (composer tiles ≈ 0.86:1): keep the capture inside, silently ─────
+  const fitZone = useMemo(() => (format.network === 'x' ? cropGuideFor(format, comp) : null), [format, comp]);
+  // Auto-fit: when the format, scene or image changes, keep the capture inside what X shows.
+  // Its own undo step, so ⌘Z gives the old placement back; dragging stays free.
   useEffect(() => {
-    if (!activeGuide || p.view !== 'visual') return;
-    const env = activeGuide.envelope;
+    if (!fitZone || p.view !== 'visual') return;
+    const env = fitZone.envelope;
     const id = setTimeout(() => {
       const pl = placementRef.current;
       if (!pl) return;
       const fit = fitInside(pl, style, env, Math.min(env.w, env.h) * 0.03);
       if (!fit) return;
-      labelHint.current = `ajusté à la ${activeGuide.label.toLowerCase()}`;
+      labelHint.current = `ajusté pour ${fitZone.network}`;
       setP((s) => patchStyle(s, fit));
     }, 140);
     return () => clearTimeout(id);
     // style is read when the timer fires; only these changes start a fit
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGuide, format.id, style.scene, style.layout, current.key, p.view]);
+  }, [fitZone, format.id, style.scene, style.layout, current.key, p.view]);
 
   return (
     <div className={`app${dragging ? ' is-dragging' : ''}`} data-left={leftOpen} data-right={rightOpen} data-strip={showStrip}>
@@ -815,7 +793,7 @@ export default function App() {
         className="canvas"
         aria-label="Aperçu"
         // narrow screens: the canvas is as tall as the visual needs (see Canvas.css)
-        style={{ '--visual-ratio': comp.H / comp.W, '--canvas-extra': showStrip ? '126px' : '0px' } as CSSProperties}
+        style={{ '--visual-ratio': comp.H / comp.W, '--canvas-extra': showStrip ? '66px' : '0px' } as CSSProperties}
       >
         <div className="canvas-toolbar">
           <div className="toolbar-start">
@@ -853,25 +831,6 @@ export default function App() {
                 <Icon.redo />
               </button>
             </div>
-            {cropGuide && p.view === 'visual' && (
-              <div className="pill">
-                <button
-                  type="button"
-                  className="pill-action crop-guide-toggle"
-                  aria-pressed={guideOn}
-                  aria-label={cropGuide.label}
-                  data-tip={guideOn ? `${cropGuide.network} recadre l’aperçu : la capture reste dans la zone claire` : 'Montrer ce que ' + cropGuide.network + ' recadre'}
-                  onClick={toggleGuide}
-                  data-testid="crop-guide-toggle"
-                >
-                  <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5.5 2.5v11a1 1 0 0 0 1 1h11" />
-                    <path d="M2.5 5.5h11a1 1 0 0 1 1 1v11" />
-                  </svg>
-                  <span className="crop-guide-text">{cropGuide.label}</span>
-                </button>
-              </div>
-            )}
             <div className="pill" role="radiogroup" aria-label="Mode de l’aperçu">
               {MODES.map((m) => (
                 <button
@@ -956,7 +915,7 @@ export default function App() {
               playing={p.animate}
               speed={p.speed}
               fontEpoch={fontEpoch}
-              inset={[74, 24, showStrip ? 178 : 52, 24]}
+              inset={[74, 24, showStrip ? 118 : 52, 24]}
               label={`Aperçu du visuel ${label}, ${sizeLabel(format)} pixels`}
               renderOpts={extraOpts}
               onStyle={setStyle}
@@ -996,8 +955,7 @@ export default function App() {
                   )}
                 </>
               )}
-              safe={activeGuide ? undefined : (format as Format & { safe?: { top: number; bottom: number } }).safe}
-              cropGuide={activeGuide}
+              safe={format.safe}
             />
           ) : (
             <FeedView
@@ -1101,9 +1059,6 @@ export default function App() {
           thumbSrc={src}
           fontEpoch={fontEpoch}
           slides={comp.tiles.length}
-          compensate={p.compensate}
-          onCompensate={(v) => setP((s) => ({ ...s, compensate: v }))}
-          showCompensate={!!anySplit}
           selected={p.selected}
           onToggleFormat={(id) => setP((s) => ({ ...s, selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] }))}
           activeIsSplit={comp.tiles.length > 1}

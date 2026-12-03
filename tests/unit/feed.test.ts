@@ -93,6 +93,9 @@ describe('xMediaLayout', () => {
       expect(l.cropped).toEqual(Array(n).fill(false));
     }
   });
+  it('the X ×2 slides (1080×1234, 7:8) are shown whole in the carousel', () => {
+    expect(xMediaLayout([img(1080, 1234), img(1080, 1234)])).toMatchObject({ kind: 'carousel', cropped: [false, false] });
+  });
   it('carousel slides stay whole from 3:4 to 4:3; 16:9 is cropped on the sides, very tall on top and bottom', () => {
     expect(xMediaLayout([img(1080, 1440), img(1080, 1440)])).toMatchObject({ aspect: 0.75, cropped: [false, false] });
     expect(xMediaLayout([img(1080, 1350), img(1080, 1350)])).toMatchObject({ aspect: 0.8, cropped: [false, false] });

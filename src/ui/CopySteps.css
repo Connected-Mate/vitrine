@@ -1,23 +1,21 @@
 /* ───────── split posts: copy the images one by one, as steps ───────── */
 
-.slide-strip.has-steps {
-  flex-wrap: wrap;
-  justify-content: center;
-  row-gap: 6px;
-  padding: 8px 6px 6px 12px;
+/* one compact line under the canvas: copy steps | drag the images out */
+.slide-strip.is-compact {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 5px 5px 5px 6px;
+  border-radius: 14px;
 }
 .copy-steps {
-  flex: 1 0 100%;
   display: flex;
-  justify-content: center;
-  min-height: 28px;
+  align-items: center;
+  min-height: 26px;
 }
 .copy-steps-list {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -25,24 +23,56 @@
 .copy-step-item {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .copy-step-arrow {
   color: var(--muted);
-  font: 500 12px/1 Geist, sans-serif;
+  font: 500 11px/1 Geist, sans-serif;
+}
+.slide-strip-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: rgba(13, 13, 13, 0.1);
+}
+.slide-strip.is-compact .slide-strip-label {
+  font-size: 11.5px;
+}
+.slide-strip.is-compact .slide-strip-thumb {
+  height: 40px;
+  padding: 2px;
+  border-radius: 9px;
+}
+.slide-strip.is-compact .slide-strip-thumb img {
+  height: 36px;
+  border-radius: 6px;
+}
+.slide-strip.is-compact .slide-strip-num {
+  left: 4px;
+  top: 4px;
+  min-width: 14px;
+  height: 14px;
+  font-size: 9px;
+  line-height: 14px;
+}
+@media (max-width: 560px) {
+  .slide-strip.is-compact .slide-strip-label,
+  .slide-strip.is-compact .slide-strip-sep {
+    display: none;
+  }
 }
 .copy-step {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px 0 7px;
+  height: 26px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--subtle);
   box-shadow: var(--ring);
   color: var(--text-2);
-  font: 600 12px/28px Geist, sans-serif;
+  font: 600 11.5px/26px Geist, sans-serif;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
@@ -83,12 +113,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 9px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
   background: oklch(0.95 0.05 150);
   color: oklch(0.38 0.12 150);
-  font: 600 12.5px/28px Geist, sans-serif;
+  font: 600 11.5px/26px Geist, sans-serif;
+  white-space: nowrap;
   animation: copy-steps-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 @keyframes copy-steps-in {

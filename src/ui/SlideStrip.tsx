@@ -59,12 +59,12 @@ export function SlideStrip({ slides, network, onCopy, copied = [], next = 0, bus
   };
 
   return (
-    <div className="slide-strip has-steps" role="group" aria-label={`Images du post à glisser vers ${network}`} data-testid="slide-strip">
+    <div className="slide-strip is-compact" role="group" aria-label={`Images du post à glisser vers ${network}`} data-testid="slide-strip">
       {/* copy one image at a time, in order: a stepper that says where you are */}
       <div className={`copy-steps${all ? ' is-all' : ''}`} data-testid="copy-steps">
         {all ? (
           <span className="copy-steps-done" data-testid="copy-steps-all">
-            <CheckIcon /> Toutes les images sont copiées — colle-les dans l’ordre
+            <CheckIcon /> Toutes copiées — colle-les dans l’ordre
           </span>
         ) : (
           <ol className="copy-steps-list" aria-label="Copier les images une par une">
@@ -88,15 +88,7 @@ export function SlideStrip({ slides, network, onCopy, copied = [], next = 0, bus
                   <span className="copy-step-num" aria-hidden="true">
                     {CIRCLED[i] ?? i + 1}
                   </span>
-                  {done(i) ? (
-                    <>
-                      Copiée <CheckIcon />
-                    </>
-                  ) : (
-                    <>
-                      <CopyIcon /> {i === next ? `Copier l’image ${i + 1}` : `Image ${i + 1}`}
-                    </>
-                  )}
+                  {done(i) ? <CheckIcon /> : i === next ? <>Copier l’image {i + 1}</> : null}
                 </button>
               </li>
             ))}
@@ -106,6 +98,7 @@ export function SlideStrip({ slides, network, onCopy, copied = [], next = 0, bus
           {all ? 'Toutes les images sont copiées. Colle-les dans l’ordre.' : copied.some(Boolean) ? `Image ${copied.lastIndexOf(true) + 1} copiée. Prochaine : image ${next + 1}.` : ''}
         </span>
       </div>
+      <span className="slide-strip-sep" aria-hidden="true" />
       <span className="slide-strip-label">Glisser vers {network}</span>
       <ol className="slide-strip-list">
         {slides.map((s, i) => (
@@ -144,15 +137,6 @@ function CheckIcon() {
   return (
     <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4.5 10.5l3.5 3.5 7.5-8" />
-    </svg>
-  );
-}
-
-function CopyIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="7.25" y="7.25" width="9.5" height="9.5" rx="2.5" />
-      <path d="M12.75 7.25v-1.5a2.5 2.5 0 0 0-2.5-2.5h-4.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 2.5 2.5h1.5" />
     </svg>
   );
 }

@@ -4,8 +4,7 @@ import type { Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
-import { anchorOf, bounds, cardQuad, clipSegment, edgeTiltBy, LIMITS, moveBy, rotateBy, snapToSafe, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
-import type { CropGuide } from '../core/cropGuide';
+import { anchorOf, bounds, cardQuad, clipSegment, edgeTiltBy, LIMITS, moveBy, rotateBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
 import { dragOut } from '../core/dragOut';
 import { readingOrder, slotAt, slotNumber, type SlotShape } from '../core/slots';
 import './Interactions.css';
@@ -60,8 +59,6 @@ interface StageProps {
   onSlideCopy?: (index: number) => void;
   /** Split formats: images already copied (shown with a check). */
   copiedSlides?: boolean[];
-  /** What the network really shows ("Zone visible sur X"): the rest is dimmed, and a dragged capture snaps to its edges. */
-  cropGuide?: CropGuide | null;
 }
 
 type Drag =
@@ -140,7 +137,7 @@ const fmtDeg = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy, copiedSlides, cropGuide }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy, copiedSlides }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -148,7 +145,6 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [drag, setDrag] = useState<Drag['mode'] | null>(null);
   const [guides, setGuides] = useState({ x: false, y: false });
-  const [safeSnap, setSafeSnap] = useState<{ x: 'left' | 'right' | null; y: 'top' | 'bottom' | null }>({ x: null, y: null });
   const [slots, setSlots] = useState<SlotShape[]>([]);
   const [hotSlot, setHotSlot] = useState<number | null>(null);
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -293,17 +289,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       const r = moveBy(d, (e.clientX - d.x) / k, (e.clientY - d.y) / k, anchor, !e.altKey);
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) moved.current = true;
       setGuides((g) => (g.x === r.snapX && g.y === r.snapY ? g : { x: r.snapX, y: r.snapY }));
-      // the crop guide's edges attract the capture too (Alt: no snapping)
-      let { posX, posY } = r;
-      let edge: { x: 'left' | 'right' | null; y: 'top' | 'bottom' | null } = { x: null, y: null };
-      if (cropGuide && d.bb && !e.altKey) {
-        const moved = { ...d.bb, x: d.bb.x + ((posX - d.posX) / 100) * anchor.w, y: d.bb.y + ((posY - d.posY) / 100) * anchor.h };
-        const sn = snapToSafe(moved, cropGuide.envelope, 8 / k);
-        if (sn.x && !r.snapX) posX = Math.round((posX + (sn.dx / anchor.w) * 100) * 10) / 10;
-        if (sn.y && !r.snapY) posY = Math.round((posY + (sn.dy / anchor.h) * 100) * 10) / 10;
-        edge = { x: r.snapX ? null : sn.x, y: r.snapY ? null : sn.y };
-      }
-      setSafeSnap((s0) => (s0.x === edge.x && s0.y === edge.y ? s0 : edge));
+      const { posX, posY } = r;
       cb({ posX, posY });
     } else if (d.mode === 'tilt') {
       cb(tiltBy(d, e.clientX - d.x, e.clientY - d.y));
@@ -337,7 +323,6 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     setDrag(null);
     setReadout(null);
     setGuides({ x: false, y: false });
-    setSafeSnap({ x: null, y: null });
   };
 
   /** Pointer in visual pixels. */
@@ -420,13 +405,15 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const quad = placement ? cardQuad(placement).map((q) => ({ x: q.x * k, y: q.y * k })) : null;
   const hs = quad ? handlesFor(quad, dispW, dispH) : null;
   const anchor = placement ? anchorOf(placement, style.fit) : null;
-  const tileHoles = n > 1 ? comp.tiles.map((t) => `M${t.x * k} ${t.y * k}h${t.w * k}v${t.h * k}h${-t.w * k}z`).join('') : '';
+  // Split posts: each exported image is its own rounded block, a thin gap between them, as in the post.
+  const blocks = n > 1 ? splitBlocks(comp, k) : [];
+  const blockMask = blocks.length ? maskFor(blocks, dispW, dispH) : undefined;
 
   return (
     <div className="stage" ref={wrap} style={{ padding: `${it}px ${ir}px ${ib}px ${il}px` }}>
       <div
         ref={frameEl}
-        className={`stage-frame${onStyle ? ' is-draggable' : ''}${drag ? ` is-${drag}` : ''}${TRANSPARENT(style) ? ' is-transparent' : ''}`}
+        className={`stage-frame${blocks.length ? ' is-split' : ''}${onStyle ? ' is-draggable' : ''}${drag ? ` is-${drag}` : ''}${TRANSPARENT(style) ? ' is-transparent' : ''}`}
         style={{ width: dispW, height: dispH }}
         tabIndex={onStyle ? 0 : undefined}
         role={onStyle ? 'group' : undefined}
@@ -449,13 +436,15 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         }}
         onDrop={onDrop}
         data-slots={slots.length}
+        data-blocks={blocks.length || undefined}
         onKeyDown={onKeyDown}
       >
-        <canvas ref={canvas} className="stage-canvas" style={{ width: dispW, height: dispH }} role="img" aria-label={label} data-testid="stage-canvas" />
+        <canvas ref={canvas} className="stage-canvas" style={{ width: dispW, height: dispH, ...(blockMask ? { WebkitMaskImage: blockMask, maskImage: blockMask } : {}) }} role="img" aria-label={label} data-testid="stage-canvas" />
 
         <svg className="stage-svg" width={dispW} height={dispH} aria-hidden="true">
-          {n > 1 && comp.gap > 0 && <path className="stage-gap" d={`M0 0h${dispW}v${dispH}h${-dispW}z${tileHoles}`} fillRule="evenodd" />}
-          {n > 1 && comp.tiles.map((t, i) => <rect key={i} className="stage-tile" x={t.x * k + 0.5} y={t.y * k + 0.5} width={t.w * k - 1} height={t.h * k - 1} />)}
+          {blocks.map((b, i) => (
+            <rect key={`blk${i}`} className="stage-block" data-testid="stage-block" x={b.x + 0.5} y={b.y + 0.5} width={b.w - 1} height={b.h - 1} rx={BLOCK_RADIUS} />
+          ))}
           {safe &&
             comp.tiles.map((t, i) => (
               <g key={`s${i}`} className="stage-safe">
@@ -463,23 +452,6 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
                 <rect x={t.x * k} y={(t.y + t.h - safe.bottom) * k} width={t.w * k} height={safe.bottom * k} />
               </g>
             ))}
-          {cropGuide &&
-            comp.tiles.map((t, i) => {
-              const r = cropGuide.rects[i];
-              if (!r) return null;
-              return (
-                <g key={`crop${i}`} className="stage-crop" data-testid="crop-guide">
-                  <path className="stage-crop-dim" fillRule="evenodd" d={`M${t.x * k} ${t.y * k}h${t.w * k}v${t.h * k}h${-t.w * k}z M${r.x * k} ${r.y * k}h${r.w * k}v${r.h * k}h${-r.w * k}z`} />
-                  <rect className="stage-crop-line" x={r.x * k + 0.5} y={r.y * k + 0.5} width={Math.max(0, r.w * k - 1)} height={Math.max(0, r.h * k - 1)} data-crop-rect={i} />
-                </g>
-              );
-            })}
-          {cropGuide && safeSnap.x && (
-            <line className="stage-guide" x1={(safeSnap.x === 'left' ? cropGuide.envelope.x : cropGuide.envelope.x + cropGuide.envelope.w) * k} x2={(safeSnap.x === 'left' ? cropGuide.envelope.x : cropGuide.envelope.x + cropGuide.envelope.w) * k} y1={0} y2={dispH} />
-          )}
-          {cropGuide && safeSnap.y && (
-            <line className="stage-guide" y1={(safeSnap.y === 'top' ? cropGuide.envelope.y : cropGuide.envelope.y + cropGuide.envelope.h) * k} y2={(safeSnap.y === 'top' ? cropGuide.envelope.y : cropGuide.envelope.y + cropGuide.envelope.h) * k} x1={0} x2={dispW} />
-          )}
           {quad && onStyle && <polygon className="stage-outline" points={quad.map((q) => `${q.x},${q.y}`).join(' ')} />}
           {slots.length > 1 && slots.map((sl) => <polygon key={`sl${sl.index}`} className="stage-slot" points={sl.quad.map((q) => `${q.x * k},${q.y * k}`).join(' ')} />)}
           {hotSlot !== null &&
@@ -489,13 +461,6 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
           {anchor && guides.x && <line className="stage-guide" x1={(anchor.x + anchor.w / 2) * k} x2={(anchor.x + anchor.w / 2) * k} y1={0} y2={dispH} />}
           {anchor && guides.y && <line className="stage-guide" y1={(anchor.y + anchor.h / 2) * k} y2={(anchor.y + anchor.h / 2) * k} x1={0} x2={dispW} />}
         </svg>
-
-        {safe && <span className="stage-safe-label" aria-hidden="true">Zone cachée par l’app</span>}
-        {cropGuide && (
-          <span className="stage-crop-label" aria-hidden="true" style={{ left: cropGuide.rects[0].x * k + 8, top: (cropGuide.rects[0].y + cropGuide.rects[0].h) * k - 26 }}>
-            {cropGuide.label}
-          </span>
-        )}
 
         {slots.length > 1 &&
           slots.map((sl) => {
@@ -643,6 +608,28 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       )}
     </div>
   );
+}
+
+/** Corner radius of one image block of a split post, in CSS pixels. */
+const BLOCK_RADIUS = 12;
+/** Space between two blocks, in CSS pixels (X leaves a thin gap between the images of a post). */
+const BLOCK_GAP = 6;
+
+/** The displayed box of each exported image: its tile, minus half the gap on each inner side. */
+function splitBlocks(comp: Composition, k: number): { x: number; y: number; w: number; h: number }[] {
+  const last = comp.tiles.length - 1;
+  return comp.tiles.map((t, i) => {
+    const l = i > 0 ? BLOCK_GAP / 2 : 0;
+    const r = i < last ? BLOCK_GAP / 2 : 0;
+    return { x: t.x * k + l, y: t.y * k, w: t.w * k - l - r, h: t.h * k };
+  });
+}
+
+/** A CSS mask that keeps only the blocks, with rounded corners. */
+function maskFor(blocks: { x: number; y: number; w: number; h: number }[], w: number, h: number): string {
+  const rects = blocks.map((b) => `<rect x='${b.x.toFixed(2)}' y='${b.y.toFixed(2)}' width='${b.w.toFixed(2)}' height='${b.h.toFixed(2)}' rx='${BLOCK_RADIUS}'/>`).join('');
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${rects}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
 /** The renderer's record of where it put the card, or a computation of it for older renderers. */

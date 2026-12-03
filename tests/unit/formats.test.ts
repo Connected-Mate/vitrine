@@ -11,7 +11,7 @@ const expected: Record<string, [number, number, number?]> = {
   'x-single': [1600, 900],
   'x-square': [1080, 1080],
   'x-portrait': [1080, 1350],
-  'x-split-2': [1260, 1071, 2],
+  'x-split-2': [1080, 1234, 2],
   'x-split-2-tall': [1080, 1350, 2],
   'x-split-3': [1080, 1440, 3],
   'x-split-4': [1080, 1440, 4],
@@ -145,7 +145,7 @@ describe('split math', () => {
 
   it('compensation is off by default: X slides touch', () => {
     const c = composition(FORMAT_BY_ID['x-split-2']);
-    expect(c).toEqual({ W: 2520, H: 1071, gap: 0, tiles: [{ x: 0, y: 0, w: 1260, h: 1071 }, { x: 1260, y: 0, w: 1260, h: 1071 }] });
+    expect(c).toEqual({ W: 2160, H: 1234, gap: 0, tiles: [{ x: 0, y: 0, w: 1080, h: 1234 }, { x: 1080, y: 0, w: 1080, h: 1234 }] });
   });
 
   it('with compensation, X slides skip the hidden seam', () => {
@@ -174,8 +174,15 @@ describe('split math', () => {
     }
   });
 
+  it('X 2 images are 7:8: shown whole in the composer tiles (≈0.86–0.88) and in the feed carousel (3:4…4:3)', () => {
+    const f = FORMAT_BY_ID['x-split-2'];
+    expect(f.w / f.h).toBeCloseTo(7 / 8, 2);
+    expect(f.w / f.h).toBeGreaterThanOrEqual(0.75);
+    expect(f.w / f.h).toBeLessThanOrEqual(4 / 3);
+  });
+
   it('joined sizes of the X splits', () => {
-    expect([composition(FORMAT_BY_ID['x-split-2']).W, composition(FORMAT_BY_ID['x-split-2']).H]).toEqual([2520, 1071]);
+    expect([composition(FORMAT_BY_ID['x-split-2']).W, composition(FORMAT_BY_ID['x-split-2']).H]).toEqual([2160, 1234]);
     expect(composition(FORMAT_BY_ID['x-split-2-tall']).W).toBe(2160);
     expect(composition(FORMAT_BY_ID['x-split-3']).W).toBe(3240);
     expect(composition(FORMAT_BY_ID['x-split-4']).W).toBe(4320);
@@ -192,7 +199,7 @@ describe('split math', () => {
   });
 
   it('size labels', () => {
-    expect(sizeLabel(FORMAT_BY_ID['x-split-2'])).toBe('2 × 1260×1071');
+    expect(sizeLabel(FORMAT_BY_ID['x-split-2'])).toBe('2 × 1080×1234');
     expect(sizeLabel(FORMAT_BY_ID['appstore-69'])).toBe('1320×2868');
   });
 });

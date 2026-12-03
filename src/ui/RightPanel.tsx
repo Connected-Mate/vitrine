@@ -27,9 +27,6 @@ interface RightProps {
   onExportScale: (v: 1 | 2) => void;
   /** Zoom and centre the capture with even margins. */
   onBalance: () => void;
-  compensate: boolean;
-  onCompensate: (v: boolean) => void;
-  showCompensate: boolean;
   selected: string[];
   onToggleFormat: (id: string) => void;
   activeIsSplit: boolean;
@@ -254,7 +251,6 @@ export function RightPanel(p: RightProps) {
           />
         </div>
       </Section>
-      {p.showCompensate && <ToggleCard label="Compenser l’écart de X" description="Carrousel X : l’image suivante continue pile le visuel. Sans effet sur Instagram ni LinkedIn." checked={p.compensate} onChange={p.onCompensate} />}
 
       <section className="code-section" aria-label="Exporter">
         <h2>Exporter</h2>

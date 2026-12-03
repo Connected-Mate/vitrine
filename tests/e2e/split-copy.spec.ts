@@ -49,7 +49,7 @@ test('split ×2 with the background playing: image 1 and image 2 line up and equ
   await expect(page.getByTestId('toast-ok').filter({ hasText: 'Image 1 sur 2 copiée' })).toBeVisible();
   const c1 = await clipboardPng(page);
   await expect(page.getByTestId('copy-step-1')).toHaveAttribute('data-state', 'done');
-  await expect(page.getByTestId('copy-step-1')).toContainText('Copiée');
+  await expect(page.getByTestId('copy-step-1')).toHaveAttribute('aria-label', /copiée/);
   await expect(page.getByTestId('copy-step-2')).toHaveAttribute('data-state', 'next');
   await expect(page.getByTestId('slide-copy-1')).toHaveAttribute('data-copied', 'true');
   await expect(page.getByTestId('copy-steps-live')).toContainText('Prochaine : image 2');
@@ -57,10 +57,10 @@ test('split ×2 with the background playing: image 1 and image 2 line up and equ
   // the background keeps moving meanwhile
   await page.waitForTimeout(1500);
   await page.getByTestId('copy-step-2').click();
-  await expect(page.getByTestId('copy-steps-all')).toContainText('Toutes les images sont copiées');
+  await expect(page.getByTestId('copy-steps-all')).toContainText('Toutes copiées');
   const c2 = await clipboardPng(page);
-  expect([c1.width, c1.height]).toEqual([1260, 1071]);
-  expect([c2.width, c2.height]).toEqual([1260, 1071]);
+  expect([c1.width, c1.height]).toEqual([1080, 1234]);
+  expect([c2.width, c2.height]).toEqual([1080, 1234]);
 
   // continuity across the seam: no bigger jump than inside one image
   const seam = columnDiff(c1, c1.width - 1, c2, 0);

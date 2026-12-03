@@ -66,10 +66,11 @@ export const NETWORKS: Network[] = [
  * X now shows several images of a post as a swipe carousel: one slide almost the
  * full width, a sliver of the next one on the right. Slides are shown uncropped
  * between roughly 3:4 and 4:3 (4:5 and 20:17 tested); a 16:9 slide is cropped on
- * the sides. So:
- *  - ×2 (default): two 20:17 slides, 1260×1071 each, joined visual 2520×1071, cut at x=1260.
- *    The widest slide that is still shown whole: the joined picture stays at 2.35:1
- *    and each slide fills the carousel without cropping.
+ * the sides. In the composer, 2 images sit side by side as two tiles of ≈ 0.86–0.88:1
+ * (Alex's composer screenshot). So:
+ *  - ×2 (default): two 7:8 slides, 1080×1234 each, joined visual 2160×1234, cut at x=1080.
+ *    7:8 (0.875) is shown whole both in the composer's two tiles and in the feed
+ *    carousel, so what the canvas shows (two blocks) is exactly what X shows.
  *  - ×2 haut: two 4:5 slides, 2160×1350 overall (1.6:1), for tall captures.
  *  - ×3 and ×4: 3:4 slides (1080×1440), the tallest shown whole, so the joined
  *    picture stays as narrow as a horizontal strip can be (2.25:1 for ×3, 3:1 for ×4).
@@ -81,7 +82,7 @@ export const FORMATS: Format[] = [
   { id: 'x-single', network: 'x', name: 'Paysage 16:9', w: 1600, h: 900 },
   { id: 'x-square', network: 'x', name: 'Carré 1:1', w: 1080, h: 1080 },
   { id: 'x-portrait', network: 'x', name: 'Portrait 4:5', w: 1080, h: 1350 },
-  { id: 'x-split-2', network: 'x', name: 'Carrousel en 2', w: 1260, h: 1071, split: 2, splitKind: 'carousel' },
+  { id: 'x-split-2', network: 'x', name: 'Carrousel en 2', w: 1080, h: 1234, split: 2, splitKind: 'carousel' },
   { id: 'x-split-2-tall', network: 'x', name: 'Carrousel en 2 portraits', w: 1080, h: 1350, split: 2, splitKind: 'carousel' },
   { id: 'x-split-3', network: 'x', name: 'Carrousel en 3', w: 1080, h: 1440, split: 3, splitKind: 'carousel' },
   { id: 'x-split-4', network: 'x', name: 'Carrousel en 4 (étapes)', w: 1080, h: 1440, split: 4, splitKind: 'carousel' },
