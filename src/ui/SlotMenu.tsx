@@ -17,6 +17,8 @@ interface SlotMenuProps {
   currentKey: string;
   onPickFile: () => void;
   onPaste: () => void;
+  /** Copy the exported image under the click (one slide of a split post, or the whole visual). */
+  onCopy?: () => void;
   onChoose: (key: string) => void;
   onClose: () => void;
 }
@@ -24,7 +26,7 @@ interface SlotMenuProps {
 const MENU_W = 228;
 
 /** Small menu opened by a click on a screenshot of the canvas: change the image of that slot. */
-export function SlotMenu({ index, count, number, at, box, images, currentKey, onPickFile, onPaste, onChoose, onClose }: SlotMenuProps) {
+export function SlotMenu({ index, count, number, at, box, images, currentKey, onPickFile, onPaste, onCopy, onChoose, onClose }: SlotMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -85,6 +87,12 @@ export function SlotMenu({ index, count, number, at, box, images, currentKey, on
         <Icon.paste />
         Coller
       </button>
+      {onCopy && (
+        <button type="button" role="menuitem" className="slot-menu-item slot-menu-copy" onClick={onCopy} data-testid="slot-copy">
+          <Icon.copy />
+          Copier cette image
+        </button>
+      )}
       {images.length > 0 && (
         <>
           <p className="slot-menu-sub">Mes images</p>

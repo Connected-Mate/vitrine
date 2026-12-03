@@ -44,6 +44,19 @@ function toBlob(source: HTMLCanvasElement, type: ExportType): Promise<Blob> {
   });
 }
 
+/** Render one format at its exact pixel size and cut it into its images (canvases, in post order). */
+function renderTiles(renderer: Renderer, format: Format, style: Style, src: SourceImage, t: number, compensate: boolean, scale: ExportScale, extra: RenderOpts): HTMLCanvasElement[] {
+  const comp = scaleComposition(composition(format, compensate), scale);
+  const full = makeCanvas(comp.W, comp.H);
+  renderer.render(full, style, src, t, { ...renderOptsFor(comp), ...extra });
+  if (comp.tiles.length === 1) return [full];
+  return comp.tiles.map((r) => {
+    const tile = makeCanvas(r.w, r.h);
+    tile.getContext('2d')!.drawImage(full, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    return tile;
+  });
+}
+
 /** Render one format at its exact pixel size and return its image(s) in post order. */
 export async function renderFormat(
   renderer: Renderer,
@@ -56,18 +69,32 @@ export async function renderFormat(
   scale: ExportScale = 1,
   extra: RenderOpts = {},
 ): Promise<ExportedFile[]> {
-  const comp = scaleComposition(composition(format, compensate), scale);
-  const full = makeCanvas(comp.W, comp.H);
-  renderer.render(full, style, src, t, { ...renderOptsFor(comp), ...extra });
+  const tiles = renderTiles(renderer, format, style, src, t, compensate, scale, extra);
   const names = exportFileNames(format, type).map((n) => scaledName(n, scale));
-  if (comp.tiles.length === 1) return [{ name: names[0], blob: await toBlob(full, type) }];
   const out: ExportedFile[] = [];
-  for (let i = 0; i < comp.tiles.length; i++) {
-    const r = comp.tiles[i];
-    const tile = makeCanvas(r.w, r.h);
-    tile.getContext('2d')!.drawImage(full, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-    out.push({ name: names[i], blob: await toBlob(tile, type) });
-  }
+  for (let i = 0; i < tiles.length; i++) out.push({ name: names[i], blob: await toBlob(tiles[i], type) });
+  return out;
+}
+
+/**
+ * Every image of a format as PNG, exactly as exported (same pixels and size as the
+ * downloaded PNG files): for the clipboard, which holds one image at a time, and for
+ * dragging an image out of the page.
+ */
+export async function renderSlidesPng(
+  renderer: Renderer,
+  format: Format,
+  style: Style,
+  src: SourceImage,
+  t: number,
+  compensate: boolean,
+  scale: ExportScale = 1,
+  extra: RenderOpts = {},
+): Promise<(ExportedFile & { w: number; h: number })[]> {
+  const tiles = renderTiles(renderer, format, style, src, t, compensate, scale, extra);
+  const names = exportFileNames(format, 'png').map((n) => scaledName(n, scale));
+  const out: (ExportedFile & { w: number; h: number })[] = [];
+  for (let i = 0; i < tiles.length; i++) out.push({ name: names[i], blob: await toBlob(tiles[i], 'png'), w: tiles[i].width, h: tiles[i].height });
   return out;
 }
 

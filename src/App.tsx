@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { composition, exportFileNames, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, proposeFormats, sizeLabel, type Format, hasSeam } from './core/formats';
 import { applyScene, loadPersisted, patchStyle, savePersisted, setLinked, styleFor, type Persisted, type Style } from './core/state';
-import { download, renderFormat, scaleComposition, zipFiles, type ExportedFile } from './core/export';
+import { download, renderFormat, renderSlidesPng, scaleComposition, zipFiles, type ExportedFile } from './core/export';
+import { emptyHistory, record, redo, undo, type History } from './core/history';
+import { describeChange, restoreInto, type Snapshot } from './core/changes';
+import { dragOut } from './core/dragOut';
+import { SlideStrip, type StripSlide } from './ui/SlideStrip';
 import { balance, resetGeometry, type Placement } from './core/manipulate';
 import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, imageFromItems, imageSize, readClipboardImage } from './core/clipboard';
 import { firstFile, InputError, loadImageFile } from './core/input';
@@ -9,7 +13,6 @@ import { sourceFromDrawable, type SourceImage } from './render/card';
 import { Renderer, renderOptsFor, type RenderOpts } from './render/renderer';
 import { bumpFontEpoch } from './render/backgrounds';
 import { drawSample } from './render/sample';
-import { makeCanvas } from './render/util';
 import { LeftPanel, shortName, type ImageItem } from './ui/LeftPanel';
 import { RightPanel, type BusyKind } from './ui/RightPanel';
 import { Stage, type Clock } from './ui/Stage';
@@ -51,6 +54,33 @@ function seenClipboard(): Set<string> {
   return set;
 }
 
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** A field where the browser's own text undo applies (not sliders, checkboxes, buttons). */
+function isTextField(el: EventTarget | null): boolean {
+  const t = el as HTMLElement | null;
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === 'TEXTAREA') return true;
+  if (t.tagName !== 'INPUT') return false;
+  return ['text', 'search', 'url', 'email', 'number', 'password', 'tel', ''].includes((t as HTMLInputElement).type);
+}
+
+/** Index of the image (tile) of a split post under a point, in pixels of the visual. */
+function tileAt(tiles: readonly { x: number; y: number; w: number; h: number }[], x: number, y: number): number {
+  let best = 0;
+  let bestD = Infinity;
+  tiles.forEach((t, i) => {
+    const dx = Math.max(t.x - x, 0, x - (t.x + t.w));
+    const dy = Math.max(t.y - y, 0, y - (t.y + t.h));
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function App() {
@@ -90,6 +120,7 @@ export default function App() {
   const stageRenderer = useMemo(() => new Renderer(), []);
   const thumbRenderer = useMemo(() => new Renderer(), []);
   const exportRenderer = useMemo(() => new Renderer(), []);
+  const stripRenderer = useMemo(() => new Renderer(), []);
 
   useEffect(() => {
     const id = setTimeout(() => savePersisted(p), 200);
@@ -115,6 +146,78 @@ export default function App() {
     return id;
   }, []);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  // ───── undo / redo: in memory, every output-changing action, bursts merged into one step ─────
+  const histRef = useRef<History<Snapshot<ImageItem>>>(emptyHistory());
+  const [, setHistTick] = useState(0);
+  const setHistory = useCallback((h: History<Snapshot<ImageItem>>) => {
+    histRef.current = h;
+    setHistTick((n) => n + 1);
+  }, []);
+  const committed = useRef<Snapshot<ImageItem>>({ p, images, selectedKey });
+  const restoring = useRef(false);
+  /** Name given by the action itself ("tirage au hasard"…), used for the next recorded change. */
+  const labelHint = useRef<string | null>(null);
+  /** Pointer gesture in progress: a whole drag (slider, handle, capture) is one step. */
+  const gesture = useRef({ id: 0, down: false });
+  useEffect(() => {
+    const down = () => {
+      gesture.current = { id: gesture.current.id + 1, down: true };
+    };
+    const up = () => {
+      gesture.current = { ...gesture.current, down: false };
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  useEffect(() => {
+    const now: Snapshot<ImageItem> = { p, images, selectedKey };
+    const before = committed.current;
+    committed.current = now;
+    const hint = labelHint.current;
+    labelHint.current = null;
+    if (restoring.current) {
+      restoring.current = false;
+      return;
+    }
+    const ch = describeChange(before, now);
+    if (!ch) return;
+    // only continuous changes (sliders, drags, typing) merge; a click is always its own step
+    const continuous = !hint && (ch.text || (ch.group.startsWith('style:') && ch.group !== 'style:scene'));
+    const group = continuous ? ch.group : `${ch.group}#${performance.now()}`;
+    setHistory(
+      record(histRef.current, before, hint ?? ch.label, {
+        group,
+        now: performance.now(),
+        gesture: gesture.current.down ? gesture.current.id : 0,
+        windowMs: ch.text ? 1000 : 400,
+        close: ch.close,
+      }),
+    );
+  }, [p, images, selectedKey, setHistory]);
+
+  const travel = useCallback(
+    (dir: 'undo' | 'redo') => {
+      const r = (dir === 'undo' ? undo : redo)(histRef.current, committed.current);
+      if (!r) return;
+      restoring.current = true;
+      setSlotMenu(null);
+      setP((cur) => restoreInto(cur, r.state.p));
+      setImages(r.state.images);
+      setSelectedKey(r.state.selectedKey);
+      setHistory(r.history);
+      toast('info', `${dir === 'undo' ? 'Annulé' : 'Rétabli'} : ${r.label}`, 2200);
+    },
+    [setHistory, toast],
+  );
+  const canUndo = histRef.current.past.length > 0;
+  const canRedo = histRef.current.future.length > 0;
 
   const current = images.find((i) => i.key === selectedKey) ?? images[0] ?? SAMPLE;
   const src: SourceImage = current.src;
@@ -322,7 +425,7 @@ export default function App() {
   // drag and drop anywhere on the page
   useEffect(() => {
     let depth = 0;
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+    const hasFiles = (e: DragEvent) => !dragOut.active && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
@@ -419,30 +522,69 @@ export default function App() {
     [guarded, renderFiles, p.selected, p.caption, toast],
   );
 
+  /** Split posts: the clipboard holds one image at a time, so copy goes image 1, 2, 3… in turn. */
+  const [copyNext, setCopyNext] = useState(0);
+  const slideCount = comp.tiles.length;
+  useEffect(() => setCopyNext(0), [p.active, slideCount]);
+  const nextSlide = slideCount > 1 ? copyNext % slideCount : 0;
+
+  /** Copy one exported image (the next one of a split post by default): the same pixels as the downloaded PNG. */
   const copyImage = useCallback(
-    () =>
+    (index?: number) =>
       guarded('copy', async () => {
         if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
           toast('error', 'Ce navigateur ne sait pas copier une image. Utilise « Exporter ».');
           return;
         }
+        const n = comp.tiles.length;
+        const i = n > 1 ? Math.max(0, Math.min(n - 1, index ?? nextSlide)) : 0;
         const big = scaleComposition(comp, p.exportScale);
-        const blob = new Promise<Blob>((resolve, reject) => {
-          const c = makeCanvas(big.W, big.H);
-          exportRenderer.render(c, style, src, clock.current.t, { ...renderOptsFor(big), ...extraOpts });
-          c.toBlob((b) => (b ? resolve(b) : reject(new Error('copy'))), 'image/png');
-        });
-        ownCopy.current = { w: big.W, h: big.H };
+        const tile = n > 1 ? big.tiles[i] : { w: big.W, h: big.H };
+        // the write starts at once, inside the click (Safari needs that); the PNG follows as a promise
+        const blob = renderSlidesPng(exportRenderer, format, style, src, clock.current.t, p.compensate, p.exportScale, extraOpts).then((files) => files[i].blob);
+        ownCopy.current = { w: tile.w, h: tile.h };
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         } catch {
           toast('error', 'Copie refusée par le navigateur. Utilise « Exporter ».');
           return;
         }
-        toast('ok', comp.tiles.length > 1 ? 'Visuel complet copié (avant découpe).' : 'Image copiée : colle-la où tu veux.');
+        if (n > 1) {
+          setCopyNext((i + 1) % n);
+          toast('ok', `Image ${i + 1} sur ${n} copiée — colle-la dans ton post, puis recopie la suivante.`, 5200);
+        } else toast('ok', 'Image copiée : colle-la où tu veux.');
       }),
-    [guarded, src, comp, style, exportRenderer, toast, p.exportScale, extraOpts],
+    [guarded, src, comp, format, style, exportRenderer, toast, p.exportScale, p.compensate, extraOpts, nextSlide],
   );
+
+  // Split posts: each image exported on its own, as thumbnails to drag out of the page
+  const [strip, setStrip] = useState<StripSlide[]>([]);
+  const showStrip = p.view === 'visual' && slideCount > 1;
+  useEffect(() => {
+    if (!showStrip) {
+      setStrip([]);
+      return;
+    }
+    let alive = true;
+    let made: StripSlide[] = [];
+    const id = setTimeout(async () => {
+      try {
+        const files = await renderSlidesPng(stripRenderer, format, style, src, clock.current.t, p.compensate, p.exportScale, extraOpts);
+        if (!alive) return;
+        made = files.map((f) => ({ name: f.name, w: f.w, h: f.h, url: URL.createObjectURL(f.blob), file: new File([f.blob], f.name, { type: 'image/png' }) }));
+        setStrip(made);
+      } catch (e) {
+        console.error(e);
+      }
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+      // the thumbnails stay on screen until the next ones are ready; free them a bit later
+      const old = made;
+      if (old.length) setTimeout(() => old.forEach((sl) => URL.revokeObjectURL(sl.url)), 4000);
+    };
+  }, [showStrip, stripRenderer, format, style, src, p.compensate, p.exportScale, extraOpts, fontEpoch]);
 
   const copyCaption = useCallback(async () => {
     try {
@@ -459,6 +601,13 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return;
       const k = e.key.toLowerCase();
+      // ⌘Z / ⇧⌘Z (Ctrl elsewhere; Ctrl+Y too): undo / redo, except in text fields where the browser undoes the typing
+      if (!e.altKey && (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey))) {
+        if (isTextField(e.target)) return;
+        e.preventDefault();
+        travel(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+        return;
+      }
       if (!e.shiftKey && !e.altKey && k === 'c') {
         const t = e.target as HTMLElement | null;
         const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
@@ -478,7 +627,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exportOne, exportZip, copyImage, p.selected.length]);
+  }, [exportOne, exportZip, copyImage, travel, p.selected.length]);
 
   const network = format.network === 'web' ? 'x' : format.network;
   const label = `${NETWORK_LABEL[format.network]} · ${format.name}`;
@@ -489,10 +638,14 @@ export default function App() {
     { value: 'play', label: 'Animer le fond', icon: <Icon.play /> },
     { value: 'static', label: 'Image fixe', icon: <Icon.square /> },
   ];
-  const resetPlacement = useCallback(() => setP((s) => patchStyle(s, (st) => ({ ...st, ...resetGeometry(st) }))), []);
+  const resetPlacement = useCallback(() => {
+    labelHint.current = 'placement par défaut';
+    setP((s) => patchStyle(s, (st) => ({ ...st, ...resetGeometry(st) })));
+  }, []);
   const autoBalance = useCallback(() => {
     const pl = placementRef.current;
     if (!pl) return;
+    labelHint.current = 'équilibrer les marges';
     setP((s) => patchStyle(s, (st) => ({ ...st, ...balance(pl, st) })));
   }, []);
 
@@ -514,7 +667,10 @@ export default function App() {
           onAddImage={() => fileInput.current?.click()}
           onPasteImage={pasteFromClipboard}
           slotOf={slotCount > 1 ? slotsByImage(slotOrder.map((i) => slotKeys[i] ?? current.key)) : undefined}
-          onRandom={() => setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)))}
+          onRandom={() => {
+            labelHint.current = 'tirage au hasard';
+            setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)));
+          }}
           onCollapse={() => setLeftOpen(false)}
         />
       )}
@@ -530,6 +686,32 @@ export default function App() {
                 </span>
               </button>
             )}
+            <div className="pill" role="group" aria-label="Historique">
+              <button
+                type="button"
+                className="pill-action history-action"
+                aria-label="Annuler"
+                aria-keyshortcuts={isMac ? 'Meta+Z' : 'Control+Z'}
+                data-tip={isMac ? 'Annuler ⌘Z' : 'Annuler Ctrl+Z'}
+                onClick={() => travel('undo')}
+                disabled={!canUndo}
+                data-testid="undo"
+              >
+                <Icon.undo />
+              </button>
+              <button
+                type="button"
+                className="pill-action history-action"
+                aria-label="Rétablir"
+                aria-keyshortcuts={isMac ? 'Shift+Meta+Z' : 'Shift+Control+Z'}
+                data-tip={isMac ? 'Rétablir ⇧⌘Z' : 'Rétablir Ctrl+Maj+Z'}
+                onClick={() => travel('redo')}
+                disabled={!canRedo}
+                data-testid="redo"
+              >
+                <Icon.redo />
+              </button>
+            </div>
             <div className="pill" role="radiogroup" aria-label="Mode de l’aperçu">
               {MODES.map((m) => (
                 <button
@@ -574,8 +756,22 @@ export default function App() {
                   {p.feedTheme === 'dark' ? <Icon.sun /> : <Icon.moon />}
                 </button>
               )}
-              <button type="button" className="pill-action" aria-label="Copier l’image" data-tip="Copier l’image" onClick={copyImage} disabled={!!busy} data-testid="copy-image">
+              <button
+                type="button"
+                className="pill-action"
+                aria-label={slideCount > 1 ? `Copier l’image ${nextSlide + 1} sur ${slideCount}` : 'Copier l’image'}
+                data-tip={slideCount > 1 ? `Copier l’image ${nextSlide + 1}` : 'Copier l’image'}
+                onClick={() => void copyImage()}
+                disabled={!!busy}
+                data-testid="copy-image"
+                data-next={slideCount > 1 ? nextSlide + 1 : undefined}
+              >
                 <Icon.copy />
+                {slideCount > 1 && (
+                  <span className="pill-count" aria-hidden="true">
+                    {nextSlide + 1}
+                  </span>
+                )}
               </button>
             </div>
             {!rightOpen && (
@@ -600,7 +796,7 @@ export default function App() {
               playing={p.animate}
               speed={p.speed}
               fontEpoch={fontEpoch}
-              inset={[74, 24, 52, 24]}
+              inset={[74, 24, showStrip ? 144 : 52, 24]}
               label={`Aperçu du visuel ${label}, ${sizeLabel(format)} pixels`}
               renderOpts={extraOpts}
               onStyle={setStyle}
@@ -609,6 +805,7 @@ export default function App() {
               onSlotFiles={(i, files) => void placeFiles(i, files)}
               onSlotClick={(index, at) => setSlotMenu({ index, at })}
               onSlotOrder={(o) => setSlotOrder((prev) => (prev.join() === o.join() ? prev : o))}
+              onSlideCopy={slideCount > 1 ? (i) => void copyImage(i) : undefined}
               overlay={(g) => (
                 <>
                   <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />
@@ -627,6 +824,11 @@ export default function App() {
                         slotInput.current?.click();
                       }}
                       onPaste={() => void pasteInSlot(slotMenu.index)}
+                      onCopy={() => {
+                        const i = tileAt(comp.tiles, (slotMenu.at.x * g.visualW) / g.dispW, (slotMenu.at.y * g.visualH) / g.dispH);
+                        setSlotMenu(null);
+                        void copyImage(i);
+                      }}
                       onChoose={(key) => chooseForSlot(slotMenu.index, key)}
                       onClose={() => setSlotMenu(null)}
                     />
@@ -650,6 +852,8 @@ export default function App() {
               fontEpoch={fontEpoch}
             />
           )}
+
+          {showStrip && <SlideStrip slides={strip} network={NETWORK_LABEL[format.network]} onCopy={(i) => void copyImage(i)} />}
 
           {p.view === 'visual' && (
             <div className="center-foot">

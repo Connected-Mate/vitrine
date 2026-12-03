@@ -5,6 +5,7 @@ import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
 import { anchorOf, cardQuad, LIMITS, moveBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
+import { dragOut } from '../core/dragOut';
 import { readingOrder, slotAt, slotNumber, type SlotShape } from '../core/slots';
 
 export interface Clock {
@@ -53,6 +54,8 @@ interface StageProps {
   /** Called with the number of image slots of the last frame. */
   /** Called with the slot indices in reading order (their count is the number of slots). */
   onSlotOrder?: (order: number[]) => void;
+  /** Split formats: the number on each image also copies that image (0-based). */
+  onSlideCopy?: (index: number) => void;
 }
 
 type Drag =
@@ -63,7 +66,7 @@ type Drag =
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -187,7 +190,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
 
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (!onStyle || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-stage-handle], [data-scene-handle], .scene-handle, [data-slot-menu]')) return;
+    if ((e.target as HTMLElement).closest('[data-stage-handle], [data-scene-handle], .scene-handle, [data-slot-menu], [data-slide-copy]')) return;
     down.current = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (e.shiftKey) startDrag(e, { mode: 'tilt', x: e.clientX, y: e.clientY, rotX: style.rotX, rotY: style.rotY, id: e.pointerId });
     else startDrag(e, { mode: 'move', x: e.clientX, y: e.clientY, posX: style.posX, posY: style.posY, id: e.pointerId });
@@ -239,7 +242,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     clickTimer.current = window.setTimeout(() => onSlotClick(hit, { x: v.dx, y: v.dy }), 240);
   };
 
-  const hasFiles = (e: RDragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const hasFiles = (e: RDragEvent) => !dragOut.active && Array.from(e.dataTransfer?.types ?? []).includes('Files');
   const onDragOver = (e: RDragEvent<HTMLDivElement>) => {
     if (!onSlotFiles || !hasFiles(e)) return;
     const v = toVisual(e.clientX, e.clientY);
@@ -318,7 +321,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         onLostPointerCapture={endDrag}
         onDoubleClick={(e) => {
           window.clearTimeout(clickTimer.current);
-          if ((e.target as HTMLElement).closest('[data-scene-handle], .scene-handle, [data-slot-menu]')) return;
+          if ((e.target as HTMLElement).closest('[data-scene-handle], .scene-handle, [data-slot-menu], [data-slide-copy]')) return;
           onReset?.();
         }}
         onDragOver={onDragOver}
@@ -378,11 +381,36 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         )}
 
         {n > 1 &&
-          comp.tiles.map((t, i) => (
-            <span key={`n${i}`} className="stage-num" aria-hidden="true" style={{ left: t.x * k + 10, top: t.y * k + 10 }}>
-              {i + 1}
-            </span>
-          ))}
+          comp.tiles.map((t, i) =>
+            onSlideCopy ? (
+              <button
+                key={`n${i}`}
+                type="button"
+                className="stage-num is-copy"
+                style={{ left: t.x * k + 10, top: t.y * k + 10 }}
+                aria-label={`Copier l’image ${i + 1}`}
+                data-tip={`Copier l’image ${i + 1}`}
+                data-slide-copy={i}
+                data-testid={`slide-copy-${i + 1}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSlideCopy(i);
+                }}
+              >
+                <span>{i + 1}</span>
+                <svg viewBox="0 0 20 20" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="7.25" y="7.25" width="9.5" height="9.5" rx="2.5" />
+                  <path d="M12.75 7.25v-1.5a2.5 2.5 0 0 0-2.5-2.5h-4.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 2.5 2.5h1.5" />
+                </svg>
+              </button>
+            ) : (
+              <span key={`n${i}`} className="stage-num" aria-hidden="true" style={{ left: t.x * k + 10, top: t.y * k + 10 }}>
+                {i + 1}
+              </span>
+            ),
+          )}
 
         {quad && onStyle && placement && (
           <>
