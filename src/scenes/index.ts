@@ -5,11 +5,13 @@ import { bannerAscii } from './bannerAscii';
 import { layeredBars } from './layeredBars';
 import { lightArc } from './lightArc';
 import { ditherPixels } from './ditherPixels';
+import { autoTint } from './autoTint';
 
 export type { SceneBackground, SceneOpts, SceneId } from './types';
 export { LOOP_SECONDS } from './util';
+export { AUTO_PALETTE, autoPaletteOf } from './autoTint';
 
-export const backgrounds: SceneBackground[] = [tiltedDots, floatingMesh, bannerAscii, layeredBars, lightArc, ditherPixels];
+export const backgrounds: SceneBackground[] = [tiltedDots, floatingMesh, bannerAscii, layeredBars, lightArc, ditherPixels, autoTint];
 
 /** Background by id; falls back to the first one for unknown ids. */
 export function getBackground(id: SceneId | string): SceneBackground {

@@ -15,7 +15,8 @@ export type SceneId =
   | 'banner-ascii'
   | 'layered-bars'
   | 'light-arc'
-  | 'dither-pixels';
+  | 'dither-pixels'
+  | 'auto-tint';
 
 export type SceneBackground = {
   id: SceneId;

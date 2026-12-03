@@ -1,4 +1,5 @@
 import type { FrameKind } from '../core/state';
+import { cardMetrics } from './geometry';
 import { clamp, makeCanvas, roundRectPath } from './util';
 
 /** The user's screenshot, decoded once and capped to a workable size. */
@@ -70,12 +71,10 @@ export interface Card {
 const PAD = 6;
 
 export function buildCard(src: SourceImage, frame: FrameKind, radius: number, maxTex: number): Card {
-  // working width of the screenshot inside the card
-  const cap = Math.min(3072, maxTex - 400);
-  let sc = Math.min(1, cap / Math.max(src.w, src.h));
-  if (src.w * sc < 1100) sc = Math.min(1100 / src.w, cap / src.h, 4);
-  const tw = Math.max(8, Math.round(src.w * sc));
-  const th = Math.max(8, Math.round(src.h * sc));
+  // working width of the screenshot inside the card (same numbers as cardMetrics)
+  const { inner } = cardMetrics(src.w, src.h, frame, maxTex);
+  const tw = inner.w;
+  const th = inner.h;
   const k = tw / 1000;
   const dark = src.topDark;
 
@@ -168,4 +167,33 @@ export function buildCard(src: SourceImage, frame: FrameKind, radius: number, ma
     ctx.stroke();
   }
   return { canvas, pad: PAD, w: W, h: H };
+}
+
+const greys = new WeakMap<SourceImage, SourceImage>();
+
+/** The same screenshot, desaturated and dimmed: the "Avant" side when there is no second image. */
+export function greyCopy(src: SourceImage): SourceImage {
+  const hit = greys.get(src);
+  if (hit) return hit;
+  const canvas = makeCanvas(src.w, src.h);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src.canvas, 0, 0);
+  try {
+    const img = ctx.getImageData(0, 0, src.w, src.h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      // grey, a little flatter and darker
+      const v = 18 + y * 0.78;
+      d[i] = v + (d[i] - y) * 0.08;
+      d[i + 1] = v + (d[i + 1] - y) * 0.08;
+      d[i + 2] = v + 4 + (d[i + 2] - y) * 0.08;
+    }
+    ctx.putImageData(img, 0, 0);
+  } catch {
+    /* unreadable pixels: keep the plain copy */
+  }
+  const grey: SourceImage = { ...src, id: -src.id, canvas, name: `${src.name} (avant)` };
+  greys.set(src, grey);
+  return grey;
 }

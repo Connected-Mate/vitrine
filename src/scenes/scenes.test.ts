@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { backgrounds, getBackground } from './index';
+import { AUTO_PALETTE, backgrounds, getBackground } from './index';
+import { chroma, dominantColors, tintPalette } from './dominant';
+import { luma } from './util';
 import { arcField, barsField, ditherIndices, gradientLum, asciiLum, meshField, normalizeLum, resampleLum } from './fields';
 import { BAYER8, boxBlur, fbm, GLYPH_RAMP, glyphIndex, hexToRgb, LOOP_SECONDS, loopPhase, noise2, paletteRgb, rng, samplePalette } from './util';
 
-const IDS = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels'];
+const IDS = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 describe('contract', () => {
-  it('exposes the six backgrounds in order with French names and valid palettes', () => {
+  it('exposes the backgrounds in order with French names and valid palettes', () => {
     expect(backgrounds.map((b) => b.id)).toEqual(IDS);
     for (const b of backgrounds) {
       expect(b.name.length).toBeGreaterThan(2);
@@ -138,5 +140,49 @@ describe('fields: deterministic, finite, looping', () => {
     const r = resampleLum(new Float32Array([0, 1, 0, 1]), 2, 2, 8, 8);
     expect(r[0]).toBe(0);
     expect(r[7]).toBe(1);
+  });
+});
+
+describe('auto tint: dominant colours', () => {
+  const pixels = (cols: [number, number, number][], counts: number[]) => {
+    const out: number[] = [];
+    cols.forEach((c, i) => { for (let n = 0; n < counts[i]; n++) out.push(c[0], c[1], c[2], 255); });
+    return Uint8ClampedArray.from(out);
+  };
+  it('finds the main colours with their share, ignores transparent pixels', () => {
+    const data = pixels([[255, 255, 255], [30, 90, 230], [240, 80, 40]], [700, 200, 100]);
+    const withHoles = Uint8ClampedArray.from([...data, 0, 255, 0, 0, 0, 255, 0, 0]);
+    const cl = dominantColors(withHoles, 3);
+    expect(cl.length).toBe(3);
+    expect(cl[0].weight).toBeCloseTo(0.7, 2);
+    expect(cl[0].rgb.map(Math.round)).toEqual([255, 255, 255]);
+    const blue = cl.find((c) => c.rgb[2] > 200 && c.rgb[0] < 60)!;
+    expect(blue.weight).toBeCloseTo(0.2, 2);
+    expect(cl.reduce((a, c) => a + c.weight, 0)).toBeCloseTo(1, 5);
+    expect(dominantColors(new Uint8ClampedArray(16), 4)).toEqual([]);
+  });
+  it('a mostly white UI still gets a palette led by its accent, light and soft', () => {
+    const cl = dominantColors(pixels([[250, 250, 250], [30, 90, 230]], [900, 100]), 4);
+    const pal = tintPalette(cl);
+    expect(pal.length).toBeGreaterThanOrEqual(3);
+    for (const c of pal) expect(c).toMatch(HEX);
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+    expect(luma(rgb(pal[0]))).toBeGreaterThan(0.75); // light base
+    const ink = rgb(pal[1]);
+    expect(ink[2]).toBeGreaterThan(ink[0]); // blue-ish
+    expect(chroma(ink)).toBeGreaterThan(0.1);
+  });
+  it('a dark capture gives a dark base; a grey one a neutral palette', () => {
+    const dark = tintPalette(dominantColors(pixels([[12, 14, 20], [140, 60, 220]], [900, 100]), 4));
+    const base = [1, 3, 5].map((i) => parseInt(dark[0].slice(i, i + 2), 16)) as [number, number, number];
+    expect(luma(base)).toBeLessThan(0.2);
+    const grey = tintPalette(dominantColors(pixels([[240, 240, 240], [120, 120, 120]], [500, 500]), 4));
+    expect(grey.length).toBeGreaterThanOrEqual(3);
+    expect(tintPalette([]).length).toBeGreaterThanOrEqual(3);
+  });
+  it('the Auto palette is the background default (compared by reference)', () => {
+    const bg = getBackground('auto-tint');
+    expect(bg.defaultPalette).toBe(AUTO_PALETTE);
+    expect(bg.palettes[0].name).toBe('Auto');
   });
 });
