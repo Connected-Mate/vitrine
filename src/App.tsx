@@ -221,12 +221,12 @@ export default function App() {
     },
     [setHistory, toast],
   );
+  const travelRef = useRef(travel);
+  travelRef.current = travel;
   const canUndo = histRef.current.past.length > 0;
   const canRedo = histRef.current.future.length > 0;
 
   const current = images.find((i) => i.key === selectedKey) ?? images[0] ?? SAMPLE;
-  const travelRef = useRef(travel);
-  travelRef.current = travel;
   const src: SourceImage = current.src;
   const format: Format = FORMAT_BY_ID[p.active] ?? FORMATS[0];
   const comp = useMemo(() => composition(format, p.compensate), [format, p.compensate]);
@@ -282,17 +282,17 @@ export default function App() {
         return out;
       });
       proposedOnce.current = true;
+      const undoAction = { label: isMac ? 'Annuler ⌘Z' : 'Annuler', run: () => travelRef.current('undo') };
+      if (plan.replaced !== null && target !== undefined) toast('ok', `Image ${num(plan.replaced)} remplacée — l’ancienne reste dans Images.`, 6000, undoAction);
+      else if (plan.replaced !== null) toast('ok', `Image ajoutée — elle remplace l’image ${num(plan.replaced)} ici.`, 6500, undoAction);
+      else if (items.length > 1) toast('ok', `${items.length} images ajoutées.`, 3200);
+      else if (multi && now.images.some((i) => i.key !== EXAMPLE_KEY) && plan.placed[0]?.index != null && plan.placed[0].index !== 0) toast('ok', `Image ajoutée dans l’image ${num(plan.placed[0].index)}.`, 3200);
       notes.forEach((n) => toast('info', n, 5200));
     },
     [toast],
   );
 
   /** Read files into Images list items; unreadable files get a French error. */
-      const undoAction = { label: isMac ? 'Annuler ⌘Z' : 'Annuler', run: () => travelRef.current('undo') };
-      if (plan.replaced !== null && target !== undefined) toast('ok', `Image ${num(plan.replaced)} remplacée — l’ancienne reste dans Images.`, 6000, undoAction);
-      else if (plan.replaced !== null) toast('ok', `Image ajoutée — elle remplace l’image ${num(plan.replaced)} ici.`, 6500, undoAction);
-      else if (items.length > 1) toast('ok', `${items.length} images ajoutées.`, 3200);
-      else if (multi && now.images.some((i) => i.key !== EXAMPLE_KEY) && plan.placed[0]?.index != null && plan.placed[0].index !== 0) toast('ok', `Image ajoutée dans l’image ${num(plan.placed[0].index)}.`, 3200);
   const loadItems = useCallback(
     async (files: File[]) => {
       const items: ImageItem[] = [];
@@ -337,12 +337,6 @@ export default function App() {
     else setP((s) => ({ ...s, slots: setSlot(s.slots, index, key) }));
   }, []);
 
-  const removeImage = useCallback(
-    (key: string) => {
-      setImages((list) => {
-        const rest = list.filter((i) => i.key !== key);
-        const out = rest.length ? rest : [SAMPLE];
-        if (key === selectedKey) setSelectedKey(out[Math.max(0, list.findIndex((i) => i.key === key) - 1)]?.key ?? out[0].key);
   /** "Remplacer" on a row of the Images list: the picked file takes that image's place everywhere. */
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef('');
@@ -362,6 +356,12 @@ export default function App() {
     [loadItems, toast],
   );
 
+  const removeImage = useCallback(
+    (key: string) => {
+      setImages((list) => {
+        const rest = list.filter((i) => i.key !== key);
+        const out = rest.length ? rest : [SAMPLE];
+        if (key === selectedKey) setSelectedKey(out[Math.max(0, list.findIndex((i) => i.key === key) - 1)]?.key ?? out[0].key);
         setP((s) => ({ ...s, slots: pruneSlots(s.slots, out.map((i) => i.key)) }));
         return out;
       });
@@ -694,15 +694,15 @@ export default function App() {
           onSelectImage={setSelectedKey}
           onRemoveImage={removeImage}
           onAddImage={() => fileInput.current?.click()}
+          onReplaceImage={(key) => {
+            replaceTarget.current = key;
+            replaceInput.current?.click();
+          }}
           onPasteImage={pasteFromClipboard}
           slotOf={slotCount > 1 ? slotsByImage(slotOrder.map((i) => slotKeys[i] ?? current.key)) : undefined}
           onRandom={() => {
             labelHint.current = 'tirage au hasard';
             setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)));
-          }}
-          onReplaceImage={(key) => {
-            replaceTarget.current = key;
-            replaceInput.current?.click();
           }}
           onCollapse={() => setLeftOpen(false)}
         />
@@ -931,12 +931,6 @@ export default function App() {
             e.target.value = '';
           }}
         />
-        <a className="about-link" href="https://cormeraie.fr/fr/x/vitrine/" data-testid="about-link">
-          À propos
-        </a>
-      </main>
-
-      {rightOpen && (
         <input
           ref={replaceInput}
           type="file"
@@ -954,6 +948,12 @@ export default function App() {
             onScene={(id) => setP((s) => patchStyle(s, (st) => applyScene(st, id, tall)))}
           />
         )}
+        <a className="about-link" href="https://cormeraie.fr/fr/x/vitrine/" data-testid="about-link">
+          À propos
+        </a>
+      </main>
+
+      {rightOpen && (
         <RightPanel
           style={style}
           onStyle={setStyle}

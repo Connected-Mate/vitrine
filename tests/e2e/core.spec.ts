@@ -47,7 +47,8 @@ test('first load shows a finished example: sample, scene Inclinée, X 16:9', asy
   await loadSample(page);
   await expect(page.locator('[data-scene="inclinee"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-format="x-single"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Glisse ta capture ou')).toBeVisible();
+  await expect(page.getByTestId('drop-card')).toContainText('Dépose ou colle tes captures ici');
+  await expect(page.getByTestId('add-image')).toBeVisible();
   await expect(page.getByTestId('export-one')).toBeEnabled();
   // the stage really draws something (not a blank canvas)
   const varied = await page.getByTestId('stage-canvas').evaluate((c: HTMLCanvasElement) => {
@@ -248,8 +249,8 @@ test('images: add several, pick one, remove them; the example comes back', async
   ]);
   const rows = page.getByTestId('image-row');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toHaveAttribute('data-selected', 'true');
   // the last of the batch is image 1; the example has left the list
+  await expect(rows.nth(1)).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('.center-foot')).toContainText('reglages.png');
   await page.getByRole('button', { name: 'Utiliser accueil.png' }).click();
   await expect(page.locator('.center-foot')).toContainText('accueil.png');
