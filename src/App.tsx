@@ -6,7 +6,8 @@ import { emptyHistory, record, redo, undo, type History } from './core/history';
 import { describeChange, restoreInto, type Snapshot } from './core/changes';
 import { dragOut } from './core/dragOut';
 import { SlideStrip, type StripSlide } from './ui/SlideStrip';
-import { balance, resetGeometry, type Placement } from './core/manipulate';
+import { balance, fitInside, resetGeometry, type Placement } from './core/manipulate';
+import { cropGuideFor, guideOnByDefault } from './core/cropGuide';
 import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, imageFromItems, imageSize, readClipboardImage } from './core/clipboard';
 import { firstFile, InputError, loadImageFile } from './core/input';
 import { sourceFromDrawable, type SourceImage } from './render/card';
@@ -716,6 +717,47 @@ export default function App() {
     setP((s) => patchStyle(s, (st) => ({ ...st, ...balance(pl, st) })));
   }, []);
 
+  // ───── crop guide: the part of the visual the network really shows (X crops its previews) ─────
+  const cropGuide = useMemo(() => cropGuideFor(format, comp), [format, comp]);
+  const [guidePrefs, setGuidePrefs] = useState<Record<string, boolean>>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('vitrine:crop-guide') ?? '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  });
+  const guideOn = !!cropGuide && (guidePrefs[format.network] ?? guideOnByDefault(format));
+  const activeGuide = guideOn ? cropGuide : null;
+  const toggleGuide = useCallback(() => {
+    setGuidePrefs((g) => {
+      const next = { ...g, [format.network]: !(g[format.network] ?? guideOnByDefault(format)) };
+      try {
+        localStorage.setItem('vitrine:crop-guide', JSON.stringify(next));
+      } catch {
+        /* not remembered */
+      }
+      return next;
+    });
+  }, [format]);
+  // Auto-fit: when the format, scene or image changes (or the guide is turned on), keep the capture
+  // inside the shown part. Its own undo step, so ⌘Z gives the old placement back; dragging stays free.
+  useEffect(() => {
+    if (!activeGuide || p.view !== 'visual') return;
+    const env = activeGuide.envelope;
+    const id = setTimeout(() => {
+      const pl = placementRef.current;
+      if (!pl) return;
+      const fit = fitInside(pl, style, env, Math.min(env.w, env.h) * 0.03);
+      if (!fit) return;
+      labelHint.current = `ajusté à la ${activeGuide.label.toLowerCase()}`;
+      setP((s) => patchStyle(s, fit));
+    }, 140);
+    return () => clearTimeout(id);
+    // style is read when the timer fires; only these changes start a fit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGuide, format.id, style.scene, style.layout, current.key, p.view]);
+
   return (
     <div className={`app${dragging ? ' is-dragging' : ''}`} data-left={leftOpen} data-right={rightOpen} data-strip={showStrip}>
       {leftOpen && (
@@ -788,6 +830,25 @@ export default function App() {
                 <Icon.redo />
               </button>
             </div>
+            {cropGuide && p.view === 'visual' && (
+              <div className="pill">
+                <button
+                  type="button"
+                  className="pill-action crop-guide-toggle"
+                  aria-pressed={guideOn}
+                  aria-label={cropGuide.label}
+                  data-tip={guideOn ? `${cropGuide.network} recadre l’aperçu : la capture reste dans la zone claire` : 'Montrer ce que ' + cropGuide.network + ' recadre'}
+                  onClick={toggleGuide}
+                  data-testid="crop-guide-toggle"
+                >
+                  <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5.5 2.5v11a1 1 0 0 0 1 1h11" />
+                    <path d="M2.5 5.5h11a1 1 0 0 1 1 1v11" />
+                  </svg>
+                  <span className="crop-guide-text">{cropGuide.label}</span>
+                </button>
+              </div>
+            )}
             <div className="pill" role="radiogroup" aria-label="Mode de l’aperçu">
               {MODES.map((m) => (
                 <button
@@ -912,7 +973,8 @@ export default function App() {
                   )}
                 </>
               )}
-              safe={(format as Format & { safe?: { top: number; bottom: number } }).safe}
+              safe={activeGuide ? undefined : (format as Format & { safe?: { top: number; bottom: number } }).safe}
+              cropGuide={activeGuide}
             />
           ) : (
             <FeedView

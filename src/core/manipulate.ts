@@ -182,3 +182,51 @@ export function clipSegment(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1
     { x: a.x + t1 * dx, y: a.y + t1 * dy },
   ];
 }
+
+/**
+ * Auto-fit into the part of the visual a network really shows (crop guide): zoom
+ * down and move the capture so its visible shape stays inside `safe`, with `pad`
+ * pixels of margin. A side where the capture already bleeds out of the visual on
+ * purpose (a cropped scene) is left alone. Returns null when nothing needs to move.
+ */
+export function fitInside(p: Placement, style: Style, safe: Rect, pad = 0): Partial<Style> | null {
+  const bb = bounds(cardQuad(p));
+  if (bb.w < 1 || bb.h < 1) return null;
+  const eps = 0.5;
+  // allowed span on each axis; a bleeding side has no limit
+  const lo = { x: bb.x < -eps ? -Infinity : safe.x + pad, y: bb.y < -eps ? -Infinity : safe.y + pad };
+  const hi = { x: bb.x + bb.w > p.W + eps ? Infinity : safe.x + safe.w - pad, y: bb.y + bb.h > p.H + eps ? Infinity : safe.y + safe.h - pad };
+  const inside = bb.x >= lo.x - eps && bb.y >= lo.y - eps && bb.x + bb.w <= hi.x + eps && bb.y + bb.h <= hi.y + eps;
+  if (inside) return null;
+  const room = (a: number, b: number, size: number) => (Number.isFinite(a) && Number.isFinite(b) ? (b - a) / size : Infinity);
+  const k = Math.min(1, room(lo.x, hi.x, bb.w), room(lo.y, hi.y, bb.h));
+  const zoom = k < 1 ? zoomBy(style.zoom, k) : style.zoom;
+  const kk = zoom / style.zoom;
+  // the projection scales around the card centre
+  const nb = { x: p.box.cx + (bb.x - p.box.cx) * kk, y: p.box.cy + (bb.y - p.box.cy) * kk, w: bb.w * kk, h: bb.h * kk };
+  const shift = (start: number, size: number, a: number, b: number) => (start < a ? a - start : start + size > b ? b - (start + size) : 0);
+  const dx = shift(nb.x, nb.w, lo.x, hi.x);
+  const dy = shift(nb.y, nb.h, lo.y, hi.y);
+  const anchor = anchorOf(p, style.fit);
+  return {
+    zoom,
+    posX: round1(clamp(style.posX + (dx / Math.max(1, anchor.w)) * 100, -LIMITS.pos, LIMITS.pos)),
+    posY: round1(clamp(style.posY + (dy / Math.max(1, anchor.h)) * 100, -LIMITS.pos, LIMITS.pos)),
+  };
+}
+
+/**
+ * While dragging: a box `b` (visual pixels) close to an edge of `safe` snaps onto it.
+ * Returns the shift to apply and which edges snapped.
+ */
+export function snapToSafe(b: Rect, safe: Rect, dist: number): { dx: number; dy: number; x: 'left' | 'right' | null; y: 'top' | 'bottom' | null } {
+  let dx = 0;
+  let dy = 0;
+  let x: 'left' | 'right' | null = null;
+  let y: 'top' | 'bottom' | null = null;
+  if (Math.abs(b.x - safe.x) < dist) [dx, x] = [safe.x - b.x, 'left'];
+  else if (Math.abs(b.x + b.w - (safe.x + safe.w)) < dist) [dx, x] = [safe.x + safe.w - (b.x + b.w), 'right'];
+  if (Math.abs(b.y - safe.y) < dist) [dy, y] = [safe.y - b.y, 'top'];
+  else if (Math.abs(b.y + b.h - (safe.y + safe.h)) < dist) [dy, y] = [safe.y + safe.h - (b.y + b.h), 'bottom'];
+  return { dx, dy, x, y };
+}

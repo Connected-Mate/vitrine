@@ -4,7 +4,8 @@ import type { Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
-import { anchorOf, cardQuad, clipSegment, edgeTiltBy, LIMITS, moveBy, rotateBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
+import { anchorOf, bounds, cardQuad, clipSegment, edgeTiltBy, LIMITS, moveBy, rotateBy, snapToSafe, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
+import type { CropGuide } from '../core/cropGuide';
 import { dragOut } from '../core/dragOut';
 import { readingOrder, slotAt, slotNumber, type SlotShape } from '../core/slots';
 import './Interactions.css';
@@ -59,10 +60,12 @@ interface StageProps {
   onSlideCopy?: (index: number) => void;
   /** Split formats: images already copied (shown with a check). */
   copiedSlides?: boolean[];
+  /** What the network really shows ("Zone visible sur X"): the rest is dimmed, and a dragged capture snaps to its edges. */
+  cropGuide?: CropGuide | null;
 }
 
 type Drag =
-  | { mode: 'move'; x: number; y: number; posX: number; posY: number; id: number }
+  | { mode: 'move'; x: number; y: number; posX: number; posY: number; id: number; bb?: { x: number; y: number; w: number; h: number } }
   | { mode: 'tilt'; x: number; y: number; rotX: number; rotY: number; id: number }
   | { mode: 'scale'; cx: number; cy: number; d0: number; zoom: number; id: number }
   /** Rotate handle: turn around the card's centre (frame pixels), Axe Z. */
@@ -137,7 +140,7 @@ const fmtDeg = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy, copiedSlides }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy, copiedSlides, cropGuide }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -145,6 +148,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [drag, setDrag] = useState<Drag['mode'] | null>(null);
   const [guides, setGuides] = useState({ x: false, y: false });
+  const [safeSnap, setSafeSnap] = useState<{ x: 'left' | 'right' | null; y: 'top' | 'bottom' | null }>({ x: null, y: null });
   const [slots, setSlots] = useState<SlotShape[]>([]);
   const [hotSlot, setHotSlot] = useState<number | null>(null);
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -276,7 +280,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     if ((e.target as HTMLElement).closest('[data-stage-handle], [data-scene-handle], .scene-handle, [data-slot-menu], [data-slide-copy]')) return;
     down.current = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (e.shiftKey) startDrag(e, { mode: 'tilt', x: e.clientX, y: e.clientY, rotX: style.rotX, rotY: style.rotY, id: e.pointerId });
-    else startDrag(e, { mode: 'move', x: e.clientX, y: e.clientY, posX: style.posX, posY: style.posY, id: e.pointerId });
+    else startDrag(e, { mode: 'move', x: e.clientX, y: e.clientY, posX: style.posX, posY: style.posY, id: e.pointerId, bb: placement ? bounds(cardQuad(placement)) : undefined });
   };
 
   const onPointerMove = (e: RPointerEvent<HTMLDivElement>) => {
@@ -289,7 +293,18 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       const r = moveBy(d, (e.clientX - d.x) / k, (e.clientY - d.y) / k, anchor, !e.altKey);
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) moved.current = true;
       setGuides((g) => (g.x === r.snapX && g.y === r.snapY ? g : { x: r.snapX, y: r.snapY }));
-      cb({ posX: r.posX, posY: r.posY });
+      // the crop guide's edges attract the capture too (Alt: no snapping)
+      let { posX, posY } = r;
+      let edge: { x: 'left' | 'right' | null; y: 'top' | 'bottom' | null } = { x: null, y: null };
+      if (cropGuide && d.bb && !e.altKey) {
+        const moved = { ...d.bb, x: d.bb.x + ((posX - d.posX) / 100) * anchor.w, y: d.bb.y + ((posY - d.posY) / 100) * anchor.h };
+        const sn = snapToSafe(moved, cropGuide.envelope, 8 / k);
+        if (sn.x && !r.snapX) posX = Math.round((posX + (sn.dx / anchor.w) * 100) * 10) / 10;
+        if (sn.y && !r.snapY) posY = Math.round((posY + (sn.dy / anchor.h) * 100) * 10) / 10;
+        edge = { x: r.snapX ? null : sn.x, y: r.snapY ? null : sn.y };
+      }
+      setSafeSnap((s0) => (s0.x === edge.x && s0.y === edge.y ? s0 : edge));
+      cb({ posX, posY });
     } else if (d.mode === 'tilt') {
       cb(tiltBy(d, e.clientX - d.x, e.clientY - d.y));
     } else if (d.mode === 'rotate') {
@@ -322,6 +337,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     setDrag(null);
     setReadout(null);
     setGuides({ x: false, y: false });
+    setSafeSnap({ x: null, y: null });
   };
 
   /** Pointer in visual pixels. */
@@ -447,6 +463,23 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
                 <rect x={t.x * k} y={(t.y + t.h - safe.bottom) * k} width={t.w * k} height={safe.bottom * k} />
               </g>
             ))}
+          {cropGuide &&
+            comp.tiles.map((t, i) => {
+              const r = cropGuide.rects[i];
+              if (!r) return null;
+              return (
+                <g key={`crop${i}`} className="stage-crop" data-testid="crop-guide">
+                  <path className="stage-crop-dim" fillRule="evenodd" d={`M${t.x * k} ${t.y * k}h${t.w * k}v${t.h * k}h${-t.w * k}z M${r.x * k} ${r.y * k}h${r.w * k}v${r.h * k}h${-r.w * k}z`} />
+                  <rect className="stage-crop-line" x={r.x * k + 0.5} y={r.y * k + 0.5} width={Math.max(0, r.w * k - 1)} height={Math.max(0, r.h * k - 1)} data-crop-rect={i} />
+                </g>
+              );
+            })}
+          {cropGuide && safeSnap.x && (
+            <line className="stage-guide" x1={(safeSnap.x === 'left' ? cropGuide.envelope.x : cropGuide.envelope.x + cropGuide.envelope.w) * k} x2={(safeSnap.x === 'left' ? cropGuide.envelope.x : cropGuide.envelope.x + cropGuide.envelope.w) * k} y1={0} y2={dispH} />
+          )}
+          {cropGuide && safeSnap.y && (
+            <line className="stage-guide" y1={(safeSnap.y === 'top' ? cropGuide.envelope.y : cropGuide.envelope.y + cropGuide.envelope.h) * k} y2={(safeSnap.y === 'top' ? cropGuide.envelope.y : cropGuide.envelope.y + cropGuide.envelope.h) * k} x1={0} x2={dispW} />
+          )}
           {quad && onStyle && <polygon className="stage-outline" points={quad.map((q) => `${q.x},${q.y}`).join(' ')} />}
           {slots.length > 1 && slots.map((sl) => <polygon key={`sl${sl.index}`} className="stage-slot" points={sl.quad.map((q) => `${q.x * k},${q.y * k}`).join(' ')} />)}
           {hotSlot !== null &&
@@ -458,6 +491,11 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         </svg>
 
         {safe && <span className="stage-safe-label" aria-hidden="true">Zone cachée par l’app</span>}
+        {cropGuide && (
+          <span className="stage-crop-label" aria-hidden="true" style={{ left: cropGuide.rects[0].x * k + 8, top: (cropGuide.rects[0].y + cropGuide.rects[0].h) * k - 26 }}>
+            {cropGuide.label}
+          </span>
+        )}
 
         {slots.length > 1 &&
           slots.map((sl) => {
