@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type MutableRefObject, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as RDragEvent, type KeyboardEvent as RKeyboardEvent, type MutableRefObject, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import type { Composition } from '../core/formats';
 import type { Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
 import { anchorOf, cardQuad, LIMITS, moveBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
+import { slotAt, type SlotShape } from '../core/slots';
 
 export interface Clock {
   /** Seconds shown when paused, and the frame every export uses. */
@@ -45,6 +46,12 @@ interface StageProps {
   overlay?: (g: StageGeometry) => ReactNode;
   /** Receives where the card was placed on the last frame (for auto-balance). */
   placementRef?: MutableRefObject<Placement | null>;
+  /** Files dropped on one screenshot of the visual (slot index, 0 = main). */
+  onSlotFiles?: (index: number, files: File[]) => void;
+  /** A click (no drag) on one screenshot: where, in CSS pixels of the displayed visual. */
+  onSlotClick?: (index: number, at: { x: number; y: number }) => void;
+  /** Called with the number of image slots of the last frame. */
+  onSlotCount?: (n: number) => void;
 }
 
 type Drag =
@@ -55,7 +62,7 @@ type Drag =
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotCount }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -63,6 +70,10 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [drag, setDrag] = useState<Drag['mode'] | null>(null);
   const [guides, setGuides] = useState({ x: false, y: false });
+  const [slots, setSlots] = useState<SlotShape[]>([]);
+  const [hotSlot, setHotSlot] = useState<number | null>(null);
+  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const clickTimer = useRef(0);
 
   useLayoutEffect(() => {
     const el = wrap.current;
@@ -88,8 +99,8 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   speedRef.current = speed;
   const dragRef = useRef<Drag | null>(null);
 
-  const latest = useRef({ style, src, comp, renderOpts, onStyle, k, placement });
-  latest.current = { style, src, comp, renderOpts, onStyle, k, placement };
+  const latest = useRef({ style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotCount });
+  latest.current = { style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotCount };
   /** Zoom accumulated between two React renders (fast wheel events). */
   const zoomAcc = useRef(style.zoom);
   zoomAcc.current = style.zoom;
@@ -103,6 +114,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     let raf = 0;
     let last = performance.now() / 1000;
     let lastKey = '';
+    let lastSlotKey = '';
     const animate = playing && isAnimated(style.bg);
     const frame = () => {
       const now = performance.now() / 1000;
@@ -114,6 +126,13 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       const pl = readPlacement(renderer, cv, l.style, l.src, l.comp);
       const key = pl ? [pl.box.cx, pl.box.cy, pl.box.cw, pl.box.ch, pl.tilt.rotX, pl.tilt.rotY, pl.tilt.rotZ, pl.region.x, pl.region.w].map((v) => Math.round(v)).join('|') : '';
       if (placementRef) placementRef.current = pl;
+      const sl = readSlots(renderer, cv, l.comp, pl);
+      const slotKey = sl.map((x) => x.index + ':' + x.quad.map((q) => Math.round(q.x) + ',' + Math.round(q.y)).join(' ')).join('|');
+      if (slotKey !== lastSlotKey) {
+        lastSlotKey = slotKey;
+        setSlots(sl);
+        l.onSlotCount?.(Math.max(1, sl.length));
+      }
       if (key !== lastKey) {
         lastKey = key;
         setPlacement(pl);
@@ -167,7 +186,8 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
 
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (!onStyle || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-stage-handle], [data-scene-handle]')) return;
+    if ((e.target as HTMLElement).closest('[data-stage-handle], [data-scene-handle], .scene-handle, [data-slot-menu]')) return;
+    down.current = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (e.shiftKey) startDrag(e, { mode: 'tilt', x: e.clientX, y: e.clientY, rotX: style.rotX, rotY: style.rotY, id: e.pointerId });
     else startDrag(e, { mode: 'move', x: e.clientX, y: e.clientY, posX: style.posX, posY: style.posY, id: e.pointerId });
   };
@@ -195,6 +215,51 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     dragRef.current = null;
     setDrag(null);
     setGuides({ x: false, y: false });
+  };
+
+  /** Pointer in visual pixels. */
+  const toVisual = (clientX: number, clientY: number) => {
+    const r = frameEl.current!.getBoundingClientRect();
+    return { x: (clientX - r.left) / k, y: (clientY - r.top) / k, dx: clientX - r.left, dy: clientY - r.top };
+  };
+
+  const onPointerUp = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = down.current;
+    const wasMove = dragRef.current?.mode === 'move';
+    endDrag();
+    down.current = null;
+    if (!d || !wasMove || !onSlotClick || e.shiftKey) return;
+    // a click, not a drag: after a short wait (a double-click resets instead), offer to change that screenshot
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || performance.now() - d.t > 600) return;
+    const v = toVisual(e.clientX, e.clientY);
+    const hit = slotAt(latest.current.slots, v.x, v.y);
+    if (hit === null) return;
+    window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => onSlotClick(hit, { x: v.dx, y: v.dy }), 240);
+  };
+
+  const hasFiles = (e: RDragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const onDragOver = (e: RDragEvent<HTMLDivElement>) => {
+    if (!onSlotFiles || !hasFiles(e)) return;
+    const v = toVisual(e.clientX, e.clientY);
+    const hit = slotAt(latest.current.slots, v.x, v.y);
+    setHotSlot((h) => (h === hit ? h : hit));
+    if (hit !== null) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+  const onDrop = (e: RDragEvent<HTMLDivElement>) => {
+    const v = toVisual(e.clientX, e.clientY);
+    const hit = slotAt(latest.current.slots, v.x, v.y);
+    setHotSlot(null);
+    if (!onSlotFiles || hit === null || !hasFiles(e)) return;
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (!files.length) return;
+    e.preventDefault();
+    // the window's own drop handler sees this flag and leaves the file to the slot
+    (e.nativeEvent as DragEvent & { vitrineSlot?: boolean }).vitrineSlot = true;
+    onSlotFiles(hit, files);
   };
 
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
@@ -246,13 +311,20 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
         data-testid="stage-frame"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
+        onPointerUp={onPointerUp}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
         onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest('[data-scene-handle]')) return;
+          window.clearTimeout(clickTimer.current);
+          if ((e.target as HTMLElement).closest('[data-scene-handle], .scene-handle, [data-slot-menu]')) return;
           onReset?.();
         }}
+        onDragOver={onDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHotSlot(null);
+        }}
+        onDrop={onDrop}
+        data-slots={slots.length}
         onKeyDown={onKeyDown}
       >
         <canvas ref={canvas} className="stage-canvas" style={{ width: dispW, height: dispH }} role="img" aria-label={label} data-testid="stage-canvas" />
@@ -268,11 +340,40 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
               </g>
             ))}
           {quad && onStyle && <polygon className="stage-outline" points={quad.map((q) => `${q.x},${q.y}`).join(' ')} />}
+          {slots.length > 1 && slots.map((sl) => <polygon key={`sl${sl.index}`} className="stage-slot" points={sl.quad.map((q) => `${q.x * k},${q.y * k}`).join(' ')} />)}
+          {hotSlot !== null &&
+            slots
+              .filter((sl) => sl.index === hotSlot)
+              .map((sl) => <polygon key="hot" className="stage-slot-hot" data-testid="slot-hot" points={sl.quad.map((q) => `${q.x * k},${q.y * k}`).join(' ')} />)}
           {anchor && guides.x && <line className="stage-guide" x1={(anchor.x + anchor.w / 2) * k} x2={(anchor.x + anchor.w / 2) * k} y1={0} y2={dispH} />}
           {anchor && guides.y && <line className="stage-guide" y1={(anchor.y + anchor.h / 2) * k} y2={(anchor.y + anchor.h / 2) * k} x1={0} x2={dispW} />}
         </svg>
 
         {safe && <span className="stage-safe-label" aria-hidden="true">Zone cachée par l’app</span>}
+
+        {slots.length > 1 &&
+          slots.map((sl) => {
+            const xs = sl.quad.map((q) => q.x * k);
+            const ys = sl.quad.map((q) => q.y * k);
+            const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+            const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+            return (
+              <span
+                key={`b${sl.index}`}
+                className={`stage-slot-badge${hotSlot === sl.index ? ' is-hot' : ''}`}
+                aria-hidden="true"
+                data-slot-badge={sl.index}
+                style={{ left: Math.max(24, Math.min(dispW - 24, cx)), top: Math.max(14, Math.min(dispH - 14, cy)) }}
+              >
+                {hotSlot === sl.index ? `Lâcher dans l’image ${sl.index + 1}` : `Image ${sl.index + 1}`}
+              </span>
+            );
+          })}
+        {slots.length === 1 && hotSlot !== null && (
+          <span className="stage-slot-badge is-hot" aria-hidden="true" style={{ left: dispW / 2, top: dispH / 2 }}>
+            Lâcher pour remplacer la capture
+          </span>
+        )}
 
         {n > 1 &&
           comp.tiles.map((t, i) => (
@@ -352,4 +453,12 @@ function readPlacement(renderer: Renderer, cv: HTMLCanvasElement, style: Style, 
     box: { cx: b.cx * sx, cy: b.cy * sx, cw: b.cw * sx, ch: b.ch * sx },
     tilt: { rotX: style.rotX, rotY: style.rotY, rotZ: style.rotZ },
   };
+}
+
+/** The renderer's record of each screenshot's outline, in visual pixels; one slot (the card) for older renderers. */
+function readSlots(renderer: Renderer, cv: HTMLCanvasElement, comp: Composition, pl: Placement | null): SlotShape[] {
+  const rec = (renderer as unknown as { lastSlots?: SlotShape[] | null }).lastSlots;
+  const f = comp.W / cv.width;
+  if (rec && rec.length) return rec.map((sl) => ({ index: sl.index, quad: sl.quad.map((q) => ({ x: q.x * f, y: q.y * f })) }));
+  return pl ? [{ index: 0, quad: cardQuad(pl) }] : [];
 }

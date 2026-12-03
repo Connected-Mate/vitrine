@@ -6,7 +6,7 @@ import { balance, resetGeometry, type Placement } from './core/manipulate';
 import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, imageFromItems, imageSize, readClipboardImage } from './core/clipboard';
 import { firstFile, InputError, loadImageFile } from './core/input';
 import { sourceFromDrawable, type SourceImage } from './render/card';
-import { Renderer, renderOptsFor } from './render/renderer';
+import { Renderer, renderOptsFor, type RenderOpts } from './render/renderer';
 import { bumpFontEpoch } from './render/backgrounds';
 import { drawSample } from './render/sample';
 import { makeCanvas } from './render/util';
@@ -16,6 +16,8 @@ import { Stage, type Clock } from './ui/Stage';
 import { FeedView } from './ui/FeedView';
 import { SceneHandles } from './ui/SceneHandles';
 import { randomizeStyle } from './core/random';
+import { MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotsByImage } from './core/slots';
+import { SlotMenu } from './ui/SlotMenu';
 import { Icon } from './ui/controls';
 import { AgentButton } from './agent/AgentButton';
 
@@ -53,7 +55,8 @@ const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedi
 
 export default function App() {
   const [{ state: initial, firstUse }] = useState(loadPersisted);
-  const [p, setP] = useState<Persisted>(() => (firstUse && prefersReducedMotion() ? { ...initial, animate: false } : initial));
+  // image slots name images of this session only: they start empty
+  const [p, setP] = useState<Persisted>(() => ({ ...(firstUse && prefersReducedMotion() ? { ...initial, animate: false } : initial), slots: [] }));
   const sample = useMemo(() => {
     const c = drawSample();
     return sourceFromDrawable(c, c.width, c.height, 'exemple');
@@ -73,6 +76,10 @@ export default function App() {
   const clock = useRef<Clock>({ t: 2.4, playing: p.animate });
   const proposedOnce = useRef(!firstUse);
   const placementRef = useRef<Placement | null>(null);
+  const [slotCount, setSlotCount] = useState(1);
+  const [slotMenu, setSlotMenu] = useState<{ index: number; at: { x: number; y: number } } | null>(null);
+  const slotInput = useRef<HTMLInputElement>(null);
+  const slotTarget = useRef(0);
   /** Clipboard images already offered (or copied from here), so each is suggested once. */
   const seenClip = useRef(seenClipboard());
   const ownCopy = useRef<{ w: number; h: number } | null>(null);
@@ -112,11 +119,13 @@ export default function App() {
   const format: Format = FORMAT_BY_ID[p.active] ?? FORMATS[0];
   const comp = useMemo(() => composition(format, p.compensate), [format, p.compensate]);
   const style = styleFor(p, p.active);
-  /** Other images of the list, for scenes that show two or three (Avant / Après, Pile). */
-  const extraOpts = useMemo(() => {
-    const others = images.filter((i) => i.key !== current.key && i.key !== 'exemple').map((i) => i.src);
-    return others.length ? { second: others[0], extra: others.slice(0, 2) } : {};
-  }, [images, current.key]);
+  /** Image of each slot (Avant / Après, Pile, one capture per slide…): slot 1 is the selected image. */
+  const slotKeys = useMemo(() => resolveSlots(images.map((i) => i.key), current.key, p.slots, MAX_SLOTS), [images, current.key, p.slots]);
+  const extraOpts = useMemo((): RenderOpts => {
+    const byKey = new Map(images.map((i) => [i.key, i.src]));
+    const slots = slotKeys.map((k) => byKey.get(k) ?? current.src);
+    return { slots };
+  }, [images, slotKeys, current.src]);
   const tall = src.h / src.w > 1.35;
 
   const setStyle = useCallback((patch: Partial<Style>) => setP((s) => patchStyle(s, patch)), []);
@@ -158,11 +167,12 @@ export default function App() {
     [toast, selectedKey],
   );
 
-  const openFiles = useCallback(
-    async (files: File[], mode: 'replace' | 'add') => {
+  /** Read files into Images list items; unreadable files get a French error. */
+  const loadItems = useCallback(
+    async (files: File[]) => {
       const items: ImageItem[] = [];
       const notes: string[] = [];
-      for (const file of mode === 'replace' ? files.slice(0, 1) : files) {
+      for (const file of files) {
         try {
           const r = await loadImageFile(file);
           items.push({ key: `img-${r.src.id}`, src: r.src, name: nameFor(file) });
@@ -171,10 +181,42 @@ export default function App() {
           toast('error', e instanceof InputError ? e.message : 'Impossible de lire ce fichier. Essaie une capture en PNG ou en JPG.', 5200);
         }
       }
+      return { items, notes };
+    },
+    [toast, nameFor],
+  );
+
+  const openFiles = useCallback(
+    async (files: File[], mode: 'replace' | 'add') => {
+      const { items, notes } = await loadItems(mode === 'replace' ? files.slice(0, 1) : files);
       adoptSource(items, mode, notes);
     },
-    [toast, adoptSource, nameFor],
+    [loadItems, adoptSource],
   );
+
+  /** Put files in one slot of the visual (and the following slots when there are several files). */
+  const placeFiles = useCallback(
+    async (index: number, files: File[]) => {
+      setSlotMenu(null);
+      if (!files.length) return;
+      if (index <= 0) {
+        await openFiles(files.slice(0, 1), 'replace');
+        return;
+      }
+      const { items, notes } = await loadItems(files.slice(0, MAX_SLOTS - index));
+      if (!items.length) return;
+      setImages((list) => [...list, ...items]);
+      setP((s) => ({ ...s, slots: items.reduce((acc, it, j) => setSlot(acc, index + j, it.key), s.slots) }));
+      notes.forEach((n) => toast('info', n, 5200));
+    },
+    [openFiles, loadItems, toast],
+  );
+
+  const chooseForSlot = useCallback((index: number, key: string) => {
+    setSlotMenu(null);
+    if (index <= 0) setSelectedKey(key);
+    else setP((s) => ({ ...s, slots: setSlot(s.slots, index, key) }));
+  }, []);
 
   const removeImage = useCallback(
     (key: string) => {
@@ -182,6 +224,7 @@ export default function App() {
         const rest = list.filter((i) => i.key !== key);
         const out = rest.length ? rest : [SAMPLE];
         if (key === selectedKey) setSelectedKey(out[Math.max(0, list.findIndex((i) => i.key === key) - 1)]?.key ?? out[0].key);
+        setP((s) => ({ ...s, slots: pruneSlots(s.slots, out.map((i) => i.key)) }));
         return out;
       });
     },
@@ -215,6 +258,20 @@ export default function App() {
       toast('error', e instanceof ClipboardError ? e.message : CLIPBOARD_MSG.denied, 5200);
     }
   }, [openFiles, toast]);
+
+  const pasteInSlot = useCallback(
+    async (index: number) => {
+      setSlotMenu(null);
+      try {
+        const file = await readClipboardImage();
+        seenClip.current.add(await fingerprint(file));
+        await placeFiles(index, [file]);
+      } catch (e) {
+        toast('error', e instanceof ClipboardError ? e.message : CLIPBOARD_MSG.denied, 5200);
+      }
+    },
+    [placeFiles, toast],
+  );
 
   // On load and each time the page comes back: if reading the clipboard is already allowed
   // and it holds a new image, offer it (never read silently, never more than once per image).
@@ -285,6 +342,8 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
+      // dropped on one screenshot of the visual: the stage already gave it to that slot
+      if ((e as DragEvent & { vitrineSlot?: boolean }).vitrineSlot) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length > 1) void openFiles(files, 'add');
       else {
@@ -452,6 +511,7 @@ export default function App() {
           onRemoveImage={removeImage}
           onAddImage={() => fileInput.current?.click()}
           onPasteImage={pasteFromClipboard}
+          slotOf={slotCount > 1 ? slotsByImage(slotKeys.slice(0, slotCount)) : undefined}
           onRandom={() => setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)))}
           onCollapse={() => setLeftOpen(false)}
         />
@@ -544,7 +604,32 @@ export default function App() {
               onStyle={setStyle}
               onReset={resetPlacement}
               placementRef={placementRef}
-              overlay={(g) => <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />}
+              onSlotFiles={(i, files) => void placeFiles(i, files)}
+              onSlotClick={(index, at) => setSlotMenu({ index, at })}
+              onSlotCount={setSlotCount}
+              overlay={(g) => (
+                <>
+                  <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />
+                  {slotMenu && (
+                    <SlotMenu
+                      index={slotMenu.index}
+                      count={slotCount}
+                      at={slotMenu.at}
+                      box={{ w: g.dispW, h: g.dispH }}
+                      images={images}
+                      currentKey={slotKeys[slotMenu.index] ?? current.key}
+                      onPickFile={() => {
+                        slotTarget.current = slotMenu.index;
+                        setSlotMenu(null);
+                        slotInput.current?.click();
+                      }}
+                      onPaste={() => void pasteInSlot(slotMenu.index)}
+                      onChoose={(key) => chooseForSlot(slotMenu.index, key)}
+                      onClose={() => setSlotMenu(null)}
+                    />
+                  )}
+                </>
+              )}
               safe={(format as Format & { safe?: { top: number; bottom: number } }).safe}
             />
           ) : (
@@ -577,6 +662,18 @@ export default function App() {
             </div>
           )}
         </div>
+        <input
+          ref={slotInput}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          data-testid="slot-file-input"
+          onChange={(e) => {
+            void placeFiles(slotTarget.current, Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
         <input
           ref={fileInput}
           type="file"

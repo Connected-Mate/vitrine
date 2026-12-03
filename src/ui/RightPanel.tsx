@@ -122,6 +122,15 @@ export function RightPanel(p: RightProps) {
         onChange={p.onLinked}
         testId="link-formats"
       />
+      {p.activeIsSplit && (style.layout ?? 'single') === 'single' && (
+        <ToggleCard
+          label="Une capture par image"
+          description={style.perSlide ? 'Chaque image du carrousel montre sa capture : glisse une image sur chacune, ou clique dessus.' : 'Une seule capture traverse toutes les images (panorama).'}
+          checked={!!style.perSlide}
+          onChange={(v) => onStyle({ perSlide: v })}
+          testId="per-slide"
+        />
+      )}
 
       <Section title="Forme">
         <div className="fields">

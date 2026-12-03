@@ -41,6 +41,8 @@ export interface Style {
   cursorY: number;
   /** No background and no grain: the exported PNG keeps its transparency. */
   transparent: boolean;
+  /** Split formats, single card: one card per image (each with its own capture) instead of one panorama. */
+  perSlide: boolean;
 }
 
 export interface Scene {
@@ -162,6 +164,7 @@ export const DEFAULT_STYLE: Style = {
   cursorX: 0.62,
   cursorY: 0.42,
   transparent: false,
+  perSlide: false,
   ...SCENES[0].preset,
 };
 
@@ -196,6 +199,11 @@ export interface Persisted {
   speed: number;
   /** Export at the network's size (1) or twice as many pixels (2). */
   exportScale: 1 | 2;
+  /**
+   * Image put by hand in each slot of the visual (Avant / Après, Pile, one capture per slide…),
+   * by key of the Images list; '' = automatic. Slot 1 is always the selected image.
+   */
+  slots: string[];
 }
 
 export const DEFAULT_PERSISTED: Persisted = {
@@ -212,6 +220,7 @@ export const DEFAULT_PERSISTED: Persisted = {
   perFormat: {},
   speed: 100,
   exportScale: 1,
+  slots: [],
 };
 
 const KEY = 'vitrine:v2';
@@ -255,6 +264,7 @@ function sanitizeStyle(raw: unknown): Style {
     cursorX: clampNum(s.cursorX, 0, 1, ds.cursorX),
     cursorY: clampNum(s.cursorY, 0, 1, ds.cursorY),
     transparent: typeof s.transparent === 'boolean' ? s.transparent : ds.transparent,
+    perSlide: typeof s.perSlide === 'boolean' ? s.perSlide : ds.perSlide,
   };
 }
 
@@ -285,6 +295,7 @@ export function sanitize(raw: unknown): Persisted {
     perFormat,
     speed: clampNum(r.speed, 25, 300, d.speed),
     exportScale: r.exportScale === 2 ? 2 : 1,
+    slots: Array.isArray(r.slots) ? r.slots.slice(0, 8).map((k) => (typeof k === 'string' ? k.slice(0, 80) : '')) : [],
   };
 }
 

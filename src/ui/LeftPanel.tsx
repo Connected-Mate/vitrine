@@ -44,6 +44,8 @@ interface LeftProps {
   onAddImage: () => void;
   /** Read an image from the clipboard (the "Coller" button). */
   onPasteImage?: () => void;
+  /** Slot numbers (1-based) where each image shows on the visual, when it shows several. */
+  slotOf?: Record<string, number[]>;
   onCollapse: () => void;
   /** "Au hasard": another scene, palette and small variations. */
   onRandom?: () => void;
@@ -139,9 +141,18 @@ export function LeftPanel(p: LeftProps) {
               selectLabel={`Utiliser ${it.name}`}
               onSelect={() => p.onSelectImage(it.key)}
               actions={
-                <button type="button" className="list-row-action" aria-label={`Retirer ${it.name}`} data-tip="Retirer" onClick={() => p.onRemoveImage(it.key)}>
-                  <Icon.close />
-                </button>
+                <>
+                  {p.slotOf?.[it.key] && (
+                    <span className="slot-badges" data-testid="slot-badges" aria-label={`Sur le visuel : image ${p.slotOf[it.key].join(', ')}`}>
+                      {p.slotOf[it.key].map((n) => (
+                        <b key={n}>{n}</b>
+                      ))}
+                    </span>
+                  )}
+                  <button type="button" className="list-row-action" aria-label={`Retirer ${it.name}`} data-tip="Retirer" onClick={() => p.onRemoveImage(it.key)}>
+                    <Icon.close />
+                  </button>
+                </>
               }
             />
           ))}
