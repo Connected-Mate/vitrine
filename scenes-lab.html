@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vitrine · Labo des fonds</title>
+    <style>
+      :root { color-scheme: light; font-family: ui-sans-serif, -apple-system, system-ui, sans-serif; }
+      body { margin: 0; background: #f4f3f0; color: #1b1c20; }
+      .bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; align-items: center; padding: 12px 24px; background: rgba(244,243,240,.88); backdrop-filter: blur(12px); border-bottom: 1px solid #e2e0da; font-size: 13px; }
+      .bar h1 { font-size: 15px; margin: 0 12px 0 0; letter-spacing: -0.01em; }
+      .bar button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #d6d3cc; background: #fff; cursor: pointer; }
+      .bar label { display: flex; gap: 8px; align-items: center; }
+      #preview canvas { height: 34px; width: auto; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+      main { padding: 8px 24px 48px; }
+      .row { padding: 18px 0 10px; border-bottom: 1px solid #e6e4de; }
+      .row header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+      .row h2 { font-size: 14px; margin: 0; }
+      .row code { font-size: 12px; color: #8a877f; }
+      .chips { display: flex; gap: 6px; margin-left: auto; }
+      .chip { width: 34px; height: 18px; border-radius: 9px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+      .chip.on { border-color: #1b1c20; }
+      .chip:focus-visible { outline: 2px solid #4b5cf0; outline-offset: 2px; }
+      .strip { display: flex; gap: 16px; align-items: flex-start; }
+      figure { margin: 0; }
+      canvas { display: block; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.08); }
+      figcaption { font-size: 11px; color: #8a877f; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Labo des fonds</h1>
+      <button id="play" type="button">Pause</button>
+      <label>Temps <input id="time" type="range" min="0" max="12" step="0.05" /> <span id="tlabel"></span></label>
+      <label>Intensité <input id="intensity" type="range" min="0" max="1" step="0.01" /></label>
+      <label><input id="source" type="checkbox" /> Capture d'exemple</label>
+      <span id="preview"></span>
+    </div>
+    <main id="rows"></main>
+    <script type="module" src="/src/scenes/lab.ts"></script>
+  </body>
+</html>
