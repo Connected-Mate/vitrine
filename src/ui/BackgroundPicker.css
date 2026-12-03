@@ -1,0 +1,50 @@
+.bg-picker {
+  display: grid;
+  gap: 8px;
+}
+.bg-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted, #6b6b70);
+  font: 500 12px/18px Geist, sans-serif;
+  text-align: left;
+}
+.bg-back:hover {
+  background: var(--subtle);
+  color: var(--text);
+}
+.bg-back b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+}
+.bg-group {
+  display: grid;
+  gap: 4px;
+}
+.bg-group-title {
+  margin: 4px 2px 0;
+  color: var(--muted, #6b6b70);
+  font: 500 11px/16px Geist, sans-serif;
+}
+.bg-current {
+  margin: 0 2px;
+  color: var(--muted, #6b6b70);
+  font: 500 11px/16px Geist, sans-serif;
+}
+.bg-own {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(45deg, var(--subtle), var(--subtle) 6px, var(--surface) 6px, var(--surface) 12px);
+  color: var(--text);
+}
+.bg-settings {
+  margin-top: 2px;
+}

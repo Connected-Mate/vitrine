@@ -48,9 +48,19 @@ const FIELD: Record<keyof Style, string> = {
   cursorY: 'point du curseur',
   transparent: 'fond transparent',
   perSlide: 'une capture par image',
+  bleed: 'débord',
+  ribbonOn: 'ruban',
+  ribbon: 'texte du ruban',
+  slideTitles: 'titres des images',
+  labelBefore: 'titre « avant »',
+  labelAfter: 'titre « après »',
+  labelFont: 'police des titres',
+  arrow: 'flèche',
+  detailFrame: 'cadre du détail',
+  bgChosen: 'fond',
 };
 
-const TEXT_FIELDS = new Set<keyof Style>(['headline', 'subline', 'badge']);
+const TEXT_FIELDS = new Set<keyof Style>(['headline', 'subline', 'badge', 'ribbon', 'labelBefore', 'labelAfter', 'slideTitles']);
 const POS = new Set(['posX', 'posY']);
 const TILT = new Set(['rotX', 'rotY']);
 const GEOMETRY = new Set(['posX', 'posY', 'rotX', 'rotY', 'rotZ', 'zoom']);

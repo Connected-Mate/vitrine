@@ -1,6 +1,9 @@
 import { getBackground } from '../scenes';
 import { applyScene, SCENES, type Style } from './state';
 
+/** Scenes whose window stays straight (the recipe says so). */
+const STRAIGHT = new Set(['hero', 'poster', 'series', 'detail', 'compare']);
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /**
@@ -21,7 +24,7 @@ export function randomizeStyle(style: Style, tall: boolean, rnd: () => number = 
     next.rotX = clamp(next.rotX + jitter(4), -28, 28);
     next.rotY = clamp(next.rotY + jitter(5), -28, 28);
     next.rotZ = clamp(next.rotZ + jitter(3), -18, 18);
-  } else {
+  } else if (!STRAIGHT.has(next.layout)) {
     next.rotZ = clamp(next.rotZ + jitter(1.5), -4, 4);
   }
   next.zoom = Math.round(clamp(next.zoom * (1 + jitter(0.06)), 60, 160));

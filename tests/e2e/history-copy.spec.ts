@@ -60,7 +60,7 @@ test('undo / redo: scene, slider drag and capture drag are one step each; ⌘Z �
   await expect(redoBtn).toBeDisabled();
   await expect(undoBtn).toHaveAttribute('data-tip', /Annuler (⌘Z|Ctrl\+Z)/);
   const s0 = await readState(page);
-  expect(s0.scene).toBe('inclinee');
+  expect(s0.scene).toBe('fond-ecran');
 
   // 1. scene
   await page.locator('[data-scene="flottante"]').click();
@@ -137,11 +137,13 @@ test('⌘Z inside a text field is the browser’s own text undo, not the app’s
   await page.keyboard.press('ControlOrMeta+z');
   await expect(caption).toHaveValue('');
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(page.locator('[data-scene="inclinee"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-scene="fond-ecran"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('split post: copy goes image 1, then 2 — exact exported pixels; badges, slot menu and ⌘C too', async ({ page }) => {
   await fresh(page);
+  // a card that crosses both slides (the tilted scene)
+  await page.locator('[data-scene="inclinee"]').click();
   await pickFormat(page, 'x-split-2');
   const tile = composition(FORMAT_BY_ID['x-split-2'], false).tiles[0];
   const copy = page.getByTestId('copy-image');

@@ -12,7 +12,7 @@ import { CLIPBOARD_MSG, ClipboardError, clipboardReadGranted, fingerprint, image
 import { firstFile, InputError, loadImageFile } from './core/input';
 import { sourceFromDrawable, type SourceImage } from './render/card';
 import { Renderer, renderOptsFor, type RenderOpts } from './render/renderer';
-import { bumpFontEpoch } from './render/backgrounds';
+import { ASSET_EVENT, bumpFontEpoch } from './render/backgrounds';
 import { drawSample } from './render/sample';
 import { LeftPanel, shortName, type ImageItem } from './ui/LeftPanel';
 import { RightPanel, type BusyKind } from './ui/RightPanel';
@@ -20,7 +20,7 @@ import { Stage, type Clock } from './ui/Stage';
 import { FeedView } from './ui/FeedView';
 import { SceneHandles } from './ui/SceneHandles';
 import { randomizeStyle } from './core/random';
-import { MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotNumber, slotsByImage } from './core/slots';
+import { BG_SLOT, MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotNumber, slotsByImage } from './core/slots';
 import { SlotMenu } from './ui/SlotMenu';
 import { EXAMPLE_KEY, planAdd } from './core/addImages';
 import { MultiImageHint } from './ui/MultiImageHint';
@@ -104,6 +104,8 @@ export default function App() {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [fontEpoch, setFontEpoch] = useState(0);
+  // redraws caused by a background picture loading (for the panels' thumbnails too)
+  const assetBumps = useRef(0);
   const busyRef = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const captureCount = useRef(0);
@@ -139,8 +141,15 @@ export default function App() {
       bumpFontEpoch();
       setFontEpoch((n) => n + 1);
     });
+    // a background picture finished loading: redraw the views
+    const onAsset = () => {
+      assetBumps.current++;
+      setFontEpoch((n) => n + 1);
+    };
+    window.addEventListener(ASSET_EVENT, onAsset);
     return () => {
       alive = false;
+      window.removeEventListener(ASSET_EVENT, onAsset);
     };
   }, []);
 
@@ -236,8 +245,10 @@ export default function App() {
   const extraOpts = useMemo((): RenderOpts => {
     const byKey = new Map(images.map((i) => [i.key, i.src]));
     const slots = slotKeys.map((k) => byKey.get(k) ?? current.src);
-    return { slots };
-  }, [images, slotKeys, current.src]);
+    // named slots ("Fond", "Icône") only show an image put there by hand
+    const manual = slotKeys.map((_, i) => !!p.slots[i] && byKey.has(p.slots[i]));
+    return { slots, manual };
+  }, [images, slotKeys, current.src, p.slots]);
   const tall = src.h / src.w > 1.35;
 
   const setStyle = useCallback((patch: Partial<Style>) => setP((s) => patchStyle(s, patch)), []);
@@ -522,7 +533,9 @@ export default function App() {
    * on screen when the first one is asked), so the slides of a split post line
    * up. Any change of the visual makes a new one.
    */
-  const slideVersion = useMemo(() => ({}), [format, style, src, p.compensate, p.exportScale, extraOpts, fontEpoch]);
+  // a picture loading for a thumbnail does not change a visual that has no picture background
+  const visualEpoch = fontEpoch - (style.bg === 'picture' ? 0 : assetBumps.current);
+  const slideVersion = useMemo(() => ({}), [format, style, src, p.compensate, p.exportScale, extraOpts, visualEpoch]);
   const slideCache = useRef<{ v: object; t: number; files: Promise<(ExportedFile & { w: number; h: number })[]> } | null>(null);
   const frozenSlides = useCallback(() => {
     const c = slideCache.current;
@@ -1069,6 +1082,15 @@ export default function App() {
           exportScale={p.exportScale}
           onExportScale={(v) => setP((s) => ({ ...s, exportScale: v }))}
           onBalance={autoBalance}
+          hasOwnBackdrop={!!p.slots[BG_SLOT] && images.some((i) => i.key === p.slots[BG_SLOT])}
+          onClearBackdrop={() => setP((s) => ({ ...s, slots: setSlot(s.slots, BG_SLOT, '') }))}
+          onPickBackdrop={() => {
+            slotTarget.current = BG_SLOT;
+            slotInput.current?.click();
+          }}
+          thumbSrc={src}
+          fontEpoch={fontEpoch}
+          slides={comp.tiles.length}
           compensate={p.compensate}
           onCompensate={(v) => setP((s) => ({ ...s, compensate: v }))}
           showCompensate={!!anySplit}

@@ -4,6 +4,13 @@ import type { ExportType, Style } from './state';
 import type { SourceImage } from '../render/card';
 import { renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { makeCanvas } from '../render/util';
+import { paletteOf } from '../render/backgrounds';
+import { pictureReady } from '../scenes';
+
+/** A picture background is a file: wait until it is loaded, so no export shows its placeholder. */
+async function assetsReady(style: Style): Promise<void> {
+  if (style.bg === 'picture' && !style.transparent) await pictureReady(paletteOf(style));
+}
 
 export interface ExportedFile {
   name: string;
@@ -69,6 +76,7 @@ export async function renderFormat(
   scale: ExportScale = 1,
   extra: RenderOpts = {},
 ): Promise<ExportedFile[]> {
+  await assetsReady(style);
   const tiles = renderTiles(renderer, format, style, src, t, compensate, scale, extra);
   const names = exportFileNames(format, type).map((n) => scaledName(n, scale));
   const out: ExportedFile[] = [];
@@ -91,6 +99,7 @@ export async function renderSlidesPng(
   scale: ExportScale = 1,
   extra: RenderOpts = {},
 ): Promise<(ExportedFile & { w: number; h: number })[]> {
+  await assetsReady(style);
   const tiles = renderTiles(renderer, format, style, src, t, compensate, scale, extra);
   const names = exportFileNames(format, 'png').map((n) => scaledName(n, scale));
   const out: (ExportedFile & { w: number; h: number })[] = [];

@@ -3,11 +3,20 @@ import type { SceneId } from '../scenes/types';
 
 export type FrameKind = 'none' | 'macos' | 'browser' | 'iphone';
 export type BgKind = SceneId;
-export const BG_IDS: readonly BgKind[] = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint'];
+export const BG_IDS: readonly BgKind[] = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint', 'wallpaper', 'plain', 'picture', 'poster', 'dot-paper', 'halftone'];
 export type TextPos = 'auto' | 'left' | 'top' | 'bottom';
-/** How the capture is arranged: one card, card + loupe, before/after, a pile, a bento grid, or a card with a pointer. */
-export type LayoutKind = 'single' | 'zoom' | 'compare' | 'stack' | 'bento' | 'cursor';
-export const LAYOUT_IDS: readonly LayoutKind[] = ['single', 'zoom', 'compare', 'stack', 'bento', 'cursor'];
+/**
+ * How the capture is arranged: one card, card + loupe, before/after, a pile, a bento grid, a card with a pointer,
+ * a big straight window (hero, may bleed off an edge), a poster (icon, name, phones), a carousel series,
+ * a dramatic 3D shot, or one zoomed detail.
+ */
+export type LayoutKind = 'single' | 'zoom' | 'compare' | 'stack' | 'bento' | 'cursor' | 'hero' | 'poster' | 'series' | 'dramatic' | 'detail';
+export const LAYOUT_IDS: readonly LayoutKind[] = ['single', 'zoom', 'compare', 'stack', 'bento', 'cursor', 'hero', 'poster', 'series', 'dramatic', 'detail'];
+export type Bleed = 'none' | 'bottom' | 'right';
+export type LabelFont = 'serif' | 'bold';
+export type DetailFrame = 'card' | 'vivid';
+/** Default titles of the "Série" slides (one per image after the icon). */
+export const SERIES_TITLES = ['Tout ton travail au même endroit', 'Retrouve chaque détail en un clic', 'Partage en une seconde', 'Pensé pour aller vite', 'Simple dès le premier jour', 'Toujours à jour', 'Fait pour ton équipe'];
 
 export interface Style {
   scene: string;
@@ -43,6 +52,25 @@ export interface Style {
   transparent: boolean;
   /** Split formats, single card: one card per image (each with its own capture) instead of one panorama. */
   perSlide: boolean;
+  /** Hero window ("Fond d'écran", "Paysage"): cut by the bottom or the right edge. */
+  bleed: Bleed;
+  /** "Affiche": diagonal ribbon in the top-left corner, and its words. */
+  ribbonOn: boolean;
+  ribbon: string;
+  /** "Série": the title of each slide after the icon. */
+  slideTitles: string[];
+  /** "Avant / Après": the two labels, their typeface, the hand-drawn arrow. */
+  labelBefore: string;
+  labelAfter: string;
+  labelFont: LabelFont;
+  arrow: boolean;
+  /** "Détail": a thin card on off-white, or the detail in a thick vivid frame. */
+  detailFrame: DetailFrame;
+  /**
+   * The user picked the background himself: changing scene then keeps it. Otherwise each
+   * scene brings its recommended background. Any background works with any scene.
+   */
+  bgChosen: boolean;
 }
 
 export interface Scene {
@@ -55,6 +83,60 @@ export interface Scene {
 const FLAT = { layout: 'single' as const, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, fit: 'fit' as const, textOn: false };
 
 export const SCENES: Scene[] = [
+  {
+    id: 'fond-ecran',
+    name: 'Fond d’écran',
+    title: 'Fond d’écran : la fenêtre droite et centrée sur un fond d’écran façon ordinateur, ombre douce, sans texte',
+    preset: { ...FLAT, layout: 'hero', zoom: 100, shadow: 42, radius: 18, frame: 'macos', bg: 'wallpaper', palette: '', intensity: 70, grain: 0, bleed: 'none' },
+  },
+  {
+    id: 'epure',
+    name: 'Épuré',
+    title: 'Épuré : la fenêtre seule sur fond clair, cadrage serré, presque sans ombre',
+    preset: { ...FLAT, zoom: 122, shadow: 6, radius: 11, frame: 'macos', bg: 'plain', palette: 'Gris clair', intensity: 50, grain: 0 },
+  },
+  {
+    id: 'paysage',
+    name: 'Paysage',
+    title: 'Paysage : une grande image en fond (ou la tienne, glissée sur le fond), la fenêtre très large qui sort par le bas',
+    preset: { ...FLAT, layout: 'hero', zoom: 108, shadow: 38, radius: 16, frame: 'browser', bg: 'picture', palette: '', intensity: 50, grain: 0, bleed: 'bottom' },
+  },
+  {
+    id: 'serie',
+    name: 'Série',
+    title: 'Série (pour les carrousels) : l’icône sur la 1re image, puis un titre en capitales et la fenêtre qui sort à droite sur chaque image',
+    preset: { ...FLAT, layout: 'series', zoom: 100, shadow: 40, radius: 14, frame: 'macos', bg: 'dot-paper', palette: '', intensity: 60, grain: 0, textOn: true },
+  },
+  {
+    id: 'affiche',
+    name: 'Affiche',
+    title: 'Affiche : couleur vive, icône, nom de l’app et accroche à gauche, trois téléphones en éventail à droite',
+    preset: { ...FLAT, layout: 'poster', zoom: 100, shadow: 45, radius: 16, frame: 'iphone', bg: 'poster', palette: '', intensity: 70, grain: 0, textOn: true },
+  },
+  {
+    id: 'detail',
+    name: 'Détail',
+    title: 'Détail : une zone de la capture agrandie dans une carte nette (déplace le point sur l’aperçu)',
+    preset: { ...FLAT, layout: 'detail', zoom: 100, shadow: 0, radius: 12, frame: 'none', bg: 'plain', palette: 'Craie', intensity: 50, grain: 0, detailFrame: 'card' },
+  },
+  {
+    id: 'avant-apres',
+    name: 'Avant / Après',
+    title: 'Avant / Après : deux écrans côte à côte sur gris, grands titres « Avant » et « Après », flèche dessinée (la 2e image, sinon la même capture en gris)',
+    preset: { ...FLAT, layout: 'compare', zoom: 100, shadow: 0, radius: 28, frame: 'none', bg: 'plain', palette: 'Gris', intensity: 50, grain: 0 },
+  },
+  {
+    id: 'spectaculaire',
+    name: 'Spectaculaire',
+    title: 'Spectaculaire : forte perspective 3D, l’écran coupé, flou de profondeur et liseré de lumière',
+    preset: { ...FLAT, layout: 'dramatic', rotX: 48, rotY: -32, rotZ: 0, zoom: 150, posX: 4, posY: 14, shadow: 70, radius: 22, frame: 'macos', bg: 'poster', palette: 'Magenta', intensity: 60, grain: 6 },
+  },
+  {
+    id: 'trame',
+    name: 'Trame',
+    title: 'Trame : fenêtre centrée sur une trame de points qui s’épaissit vers les bords, coins arrondis',
+    preset: { ...FLAT, zoom: 98, shadow: 30, radius: 14, frame: 'macos', bg: 'halftone', palette: '', intensity: 60, grain: 0 },
+  },
   {
     id: 'inclinee',
     name: 'Inclinée',
@@ -98,12 +180,6 @@ export const SCENES: Scene[] = [
     preset: { ...FLAT, layout: 'zoom', zoom: 76, posX: -15, shadow: 55, radius: 16, frame: 'macos', bg: 'auto-tint', palette: '', intensity: 55, grain: 8 },
   },
   {
-    id: 'avant-apres',
-    name: 'Avant / Après',
-    title: 'Avant / Après : deux panneaux côte à côte (la 2e image, sinon la même capture en gris)',
-    preset: { ...FLAT, layout: 'compare', zoom: 100, shadow: 45, radius: 14, frame: 'none', bg: 'tilted-dots', palette: 'Brume bleue', intensity: 50, grain: 6 },
-  },
-  {
     id: 'pile',
     name: 'Pile',
     title: 'Pile : trois cartes empilées et un peu tournées, celle de devant bien nette',
@@ -133,12 +209,13 @@ export const SCENES: Scene[] = [
     title: 'Couleur auto : fond doux pris dans les couleurs de ta capture',
     preset: { ...FLAT, zoom: 96, shadow: 55, radius: 16, frame: 'macos', bg: 'auto-tint', palette: 'Auto', intensity: 60, grain: 8 },
   },
+
 ];
 
 export const SCENE_BY_ID: Record<string, Scene> = Object.fromEntries(SCENES.map((s) => [s.id, s]));
 
 export const DEFAULT_STYLE: Style = {
-  scene: 'inclinee',
+  scene: 'fond-ecran',
   rotX: 0,
   rotY: 0,
   rotZ: 0,
@@ -165,14 +242,29 @@ export const DEFAULT_STYLE: Style = {
   cursorY: 0.42,
   transparent: false,
   perSlide: false,
+  bleed: 'none',
+  ribbonOn: false,
+  ribbon: 'Nouveau',
+  slideTitles: SERIES_TITLES.slice(0, 3),
+  labelBefore: 'Avant',
+  labelAfter: 'Après',
+  labelFont: 'serif',
+  arrow: true,
+  detailFrame: 'card',
+  bgChosen: false,
   ...SCENES[0].preset,
 };
+
+/** What makes the background (kept across scene changes once the user picked it). */
+export const BG_KEYS = ['bg', 'palette', 'intensity', 'grain', 'transparent'] as const;
 
 /** Apply a scene, keeping the user's words. A tall capture keeps a phone frame. */
 export function applyScene(style: Style, sceneId: string, tallImage: boolean): Style {
   const scene = SCENE_BY_ID[sceneId];
   if (!scene) return style;
   const next: Style = { ...style, ...scene.preset, scene: sceneId };
+  // a background the user chose stays: scenes only recommend one
+  if (style.bgChosen) for (const k of BG_KEYS) (next as unknown as Record<string, unknown>)[k] = style[k];
   if (tallImage && next.frame !== 'none') next.frame = 'iphone';
   return next;
 }
@@ -258,13 +350,24 @@ function sanitizeStyle(raw: unknown): Style {
     subline: str(s.subline, ds.subline, 200),
     badge: str(s.badge, ds.badge, 60),
     textPos: oneOf(s.textPos, ['auto', 'left', 'top', 'bottom'] as const, ds.textPos),
-    layout: oneOf(s.layout, LAYOUT_IDS, ds.layout),
+    // unknown or missing layout: the one of the saved scene (old sessions), else a single card
+    layout: oneOf(s.layout, LAYOUT_IDS, (typeof s.scene === 'string' && SCENE_BY_ID[s.scene]?.preset.layout) || 'single'),
     focusX: clampNum(s.focusX, 0, 1, ds.focusX),
     focusY: clampNum(s.focusY, 0, 1, ds.focusY),
     cursorX: clampNum(s.cursorX, 0, 1, ds.cursorX),
     cursorY: clampNum(s.cursorY, 0, 1, ds.cursorY),
     transparent: typeof s.transparent === 'boolean' ? s.transparent : ds.transparent,
     perSlide: typeof s.perSlide === 'boolean' ? s.perSlide : ds.perSlide,
+    bleed: oneOf(s.bleed, ['none', 'bottom', 'right'] as const, ds.bleed),
+    ribbonOn: typeof s.ribbonOn === 'boolean' ? s.ribbonOn : ds.ribbonOn,
+    ribbon: str(s.ribbon, ds.ribbon, 40),
+    slideTitles: Array.isArray(s.slideTitles) ? s.slideTitles.slice(0, 8).map((t) => (typeof t === 'string' ? t.slice(0, 90) : '')) : ds.slideTitles,
+    labelBefore: str(s.labelBefore, ds.labelBefore, 40),
+    labelAfter: str(s.labelAfter, ds.labelAfter, 40),
+    labelFont: oneOf(s.labelFont, ['serif', 'bold'] as const, ds.labelFont),
+    arrow: typeof s.arrow === 'boolean' ? s.arrow : ds.arrow,
+    detailFrame: oneOf(s.detailFrame, ['card', 'vivid'] as const, ds.detailFrame),
+    bgChosen: typeof s.bgChosen === 'boolean' ? s.bgChosen : ds.bgChosen,
   };
 }
 

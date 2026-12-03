@@ -42,10 +42,10 @@ async function loadSample(page: Page) {
   await expect(page.getByTestId('image-row')).toContainText('Exemple');
 }
 
-test('first load shows a finished example: sample, scene Inclinée, X 16:9', async ({ page }) => {
+test('first load shows a finished example: sample, scene Fond d’écran, X 16:9', async ({ page }) => {
   await fresh(page);
   await loadSample(page);
-  await expect(page.locator('[data-scene="inclinee"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-scene="fond-ecran"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-format="x-single"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('drop-card')).toContainText('Dépose ou colle tes captures ici');
   await expect(page.getByTestId('add-image')).toBeVisible();
@@ -274,6 +274,7 @@ test('a pasted image replaces the example and is named Capture 01', async ({ pag
 
 test('unlinked formats keep their own style; linked share one', async ({ page }) => {
   await fresh(page);
+  await page.locator('[data-scene="inclinee"]').click();
   const zoom = page.getByRole('slider', { name: 'Zoom' });
   await page.getByTestId('link-formats').click();
   await expect(page.getByTestId('link-formats')).toHaveAttribute('aria-checked', 'false');

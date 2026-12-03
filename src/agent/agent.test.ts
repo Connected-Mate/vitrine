@@ -79,6 +79,8 @@ describe('tools', () => {
       'load_image',
       'set_format',
       'set_scene',
+      'list_backgrounds',
+      'set_background',
       'set_style',
       'set_text',
       'get_state',
@@ -125,6 +127,20 @@ describe('tools', () => {
     const e = await rejects(callTool(m.host, 'set_format', { format: 'tiktok' }));
     expect(e.message).toMatch(/inconnue.*\/.*unknown/);
     await rejects(callTool(m.host, 'set_format', {}));
+  });
+
+  it('set_background picks a family variant that survives a scene change', async () => {
+    const m = mockHost();
+    await callTool(m.host, 'set_background', { family: 'trame', variant: 'Blanc sur noir', params: { intensity: 80 } });
+    let st = m.state().style;
+    expect([st.bg, st.palette, st.intensity, st.bgChosen]).toEqual(['halftone', 'Blanc sur noir', 80, true]);
+    await callTool(m.host, 'set_scene', { scene: 'epure' });
+    st = m.state().style;
+    expect([st.scene, st.bg, st.palette]).toEqual(['epure', 'halftone', 'Blanc sur noir']);
+    await rejects(callTool(m.host, 'set_background', { family: 'trame', variant: 'nope' }));
+    const r = (await callTool(m.host, 'list_backgrounds')) as { families: { id: string; variants: unknown[] }[] };
+    expect(r.families.map((f) => f.id)).toContain('fonds-ecran');
+    expect(r.families.every((f) => f.variants.length > 0)).toBe(true);
   });
 
   it('set_scene applies the preset and keeps the words', async () => {

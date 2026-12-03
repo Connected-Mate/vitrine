@@ -40,7 +40,8 @@ describe('sanitize new style fields', () => {
   });
   it('clamps and rejects junk', () => {
     const s = sanitize({ style: { layout: 'nope', focusX: 9, focusY: -2, cursorX: 'a', cursorY: 0.25, transparent: 'yes', bg: 'auto-tint', scene: 'bento' } }).style;
-    expect(s.layout).toBe('single');
+    // an unknown layout falls back to the saved scene's own
+    expect(s.layout).toBe('bento');
     expect([s.focusX, s.focusY]).toEqual([1, 0]);
     expect(s.cursorX).toBe(DEFAULT_STYLE.cursorX);
     expect(s.cursorY).toBe(0.25);

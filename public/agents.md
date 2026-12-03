@@ -20,6 +20,8 @@ Les deux chemins appellent exactement le même code. Les erreurs sont en frança
 | `load_image` | **une** source : `data_url` \| `base64` (+ `mime_type`) \| `url` (https, CORS requis) ; `name?` | taille, notes (image réduite, petite…), état |
 | `set_format` | `format`, `select_only?` | rend le format actif et l’ajoute à l’export |
 | `set_scene` | `scene` | applique un préréglage complet, garde les textes |
+| `list_backgrounds` | — | `families[]` de fonds et leurs `variants` (n’importe quel fond va avec n’importe quelle scène) |
+| `set_background` | `family`, `variant?`, `params?` (`intensity`, `grain`) | choisit le fond ; il est gardé quand la scène change |
 | `set_style` | `tilt_x` `tilt_y` (-60…60), `tilt_z` (-45…45), `zoom` (30…400), `position_x` `position_y` (-100…100), `fit` (fit\|fill), `shadow` (0…100), `radius` (0…80), `frame` (none\|macos\|browser\|iphone), `background`, `palette`, `intensity`, `grain` (0…100), `text_visible`, `text_position` (auto\|left\|top\|bottom) | état |
 | `set_text` | `headline?` (≤120), `subline?` (≤200), `badge?` (≤60), `caption?` (légende du post), `show_text?` | état + contrôle de la légende |
 | `get_state` | — | format actif, sélection, style, textes, légende, image |

@@ -11,6 +11,8 @@ async function fresh(page: Page) {
   await expect(page.getByTestId('stage-canvas')).toBeVisible();
   // a still frame: easier to compare, and the stage settles at once
   await page.getByTestId('mode-static').click();
+  // these tests were written on the tilted scene (no longer the default)
+  await page.locator('[data-scene="inclinee"]').click();
 }
 
 const slider = (page: Page, name: string) => page.getByRole('slider', { name, exact: true });

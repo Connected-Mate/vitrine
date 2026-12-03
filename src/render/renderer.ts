@@ -10,6 +10,9 @@ import {
 import { layoutText, resolveTextPos } from './text';
 import { fitCanvas, makeCanvas, roundRectPath, seeded } from './util';
 import { projector, Warp, type Tilt } from './warp';
+import { BG_SLOT, ICON_SLOT } from '../core/slots';
+import { detailLayout, heroBox, posterLayout, seriesWindow } from './layouts';
+import { drawCta, drawHandArrow, drawIcon, drawRibbon, fitLines, MONO, projectedRoundRect, SANS as SANS_P, SERIF, setSpacing, wrapWords } from './paint';
 
 export { placeCard, type CardBox } from './geometry';
 
@@ -29,7 +32,19 @@ export interface RenderOpts {
   second?: SourceImage;
   /** Old alias of slots[1..2]. */
   extra?: SourceImage[];
+  /** Slots filled by hand (the named slots "Fond" and "Icône" only show an image put there by hand). */
+  manual?: boolean[];
 }
+
+/** The image put by hand in a named slot, if any. */
+function namedSlot(opts: RenderOpts, index: number): SourceImage | undefined {
+  return opts.manual?.[index] ? opts.slots?.[index] : undefined;
+}
+
+/** Layouts that draw their own words (the headline block is not laid out for them). */
+const OWN_TEXT = new Set(['poster', 'series']);
+/** Backgrounds whose visual has rounded corners (transparent outside). */
+const ROUNDED_BG = new Set(['halftone']);
 
 /** Outline of one slot as last drawn, in pixels of the canvas just rendered. */
 export interface SlotOutline {
@@ -65,7 +80,10 @@ export function slotCount(style: Style, comp: { W: number; H: number; tiles: { x
     case 'compare':
       return 2;
     case 'stack':
+    case 'poster':
       return 3;
+    case 'series':
+      return Math.max(1, comp.tiles.length - 1);
     case 'bento':
       return bentoCells(region, Math.min(comp.W, comp.H), split ? comp.tiles : undefined).length;
     case 'single':
@@ -137,6 +155,7 @@ const SANS = 'Geist, system-ui, -apple-system, sans-serif';
 
 /** Bento shows the subline as cell captions, so it is not drawn under the headline. */
 function textStyleOf(style: Style): Style {
+  if (OWN_TEXT.has(style.layout)) return { ...style, textOn: false };
   return style.layout === 'bento' ? { ...style, subline: '' } : style;
 }
 
@@ -153,6 +172,15 @@ export function bentoCaptions(style: Style): string[] {
 function mainPlacement(style: Style, W: number, H: number, region: Rect, m: CardMetrics): CardBox {
   return placeCard(W, H, region, m.w, m.h, style);
 }
+
+const hexRgb = (hex: string): number[] => {
+  const n = parseInt((hex || '#000').replace('#', '').slice(0, 6), 16) || 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const mixCss = (a: string, b: string, t: number) => {
+  const x = hexRgb(a), y = hexRgb(b);
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
+};
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 const DUMMY_TONE: Tone = { dark: false, paper: [255, 255, 255], ink: '#000', muted: '#000' };
@@ -171,6 +199,10 @@ export function regionFor(style: Style, W: number, H: number, opts: RenderOpts =
  * (W x H = the whole visual). Follows the card's 3D tilt exactly.
  */
 export function scenePoints(style: Style, W: number, H: number, src: Pick<SourceImage, 'w' | 'h'> | null, opts: RenderOpts = {}, region?: Rect): ScenePoint[] {
+  if (src && style.layout === 'detail') {
+    const { card } = detailLayout(W, H, src.w, src.h, style);
+    return [{ key: 'focus', x: card.x + style.focusX * card.w, y: card.y + style.focusY * card.h, label: 'Zone agrandie (glisse pour la choisir)', value: { x: style.focusX, y: style.focusY } }];
+  }
   if (!src || (style.layout !== 'zoom' && style.layout !== 'cursor')) return [];
   const reg = region ?? regionFor(style, W, H, opts);
   const m = cardMetrics(src.w, src.h, style.frame);
@@ -185,6 +217,11 @@ export function scenePoints(style: Style, W: number, H: number, src: Pick<Source
 
 /** Inverse of scenePoints: the screenshot point (0..1, clamped) under a visual pixel. */
 export function shotPointAt(style: Style, W: number, H: number, src: Pick<SourceImage, 'w' | 'h'>, x: number, y: number, opts: RenderOpts = {}, region?: Rect): { x: number; y: number } {
+  if (style.layout === 'detail') {
+    const { card } = detailLayout(W, H, src.w, src.h, style);
+    const c01 = (n: number) => Math.min(1, Math.max(0, n));
+    return { x: c01((x - card.x) / card.w), y: c01((y - card.y) / card.h) };
+  }
   const reg = region ?? regionFor(style, W, H, opts);
   const m = cardMetrics(src.w, src.h, style.frame);
   const box = mainPlacement(style, W, H, reg, m);
@@ -282,16 +319,19 @@ export class Renderer {
 
   /** Outline of each slot's visible card or cell in the last render, in paint order (back to front). */
   get lastSlots(): SlotOutline[] {
-    return this.slotQuads;
+    return this.bgSlot ? [this.bgSlot, ...this.slotQuads] : this.slotQuads;
   }
+  private bgSlot: SlotOutline | null = null;
+  private iconCrops = new Map<number, { x: number; y: number; w: number; h: number }>();
+  private phoneSrcs = new Map<string, SourceImage>();
 
   get usesWebGL(): boolean {
     return this.warp.webgl;
   }
 
   /** The card of an image; `other` = an image in another slot than the main one (its frame follows its shape). */
-  private cardFor(src: SourceImage, style: Style, other = false): Card {
-    const frame = other ? frameForSlot(style.frame, src.w, src.h) : style.frame;
+  private cardFor(src: SourceImage, style: Style, other = false, force?: Style['frame']): Card {
+    const frame = force ?? (other ? frameForSlot(style.frame, src.w, src.h) : style.frame);
     const key = [src.id, frame, frame === 'iphone' ? 0 : style.radius, getFontEpoch()].join('|');
     let card = this.cards.get(key);
     if (!card) {
@@ -342,8 +382,10 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     const u = Math.min(W, H) / 1000;
+    const backdrop = style.bg === 'picture' ? namedSlot(opts, BG_SLOT) : undefined;
     if (style.transparent) ctx.clearRect(0, 0, W, H);
-    else drawBackground(ctx, W, H, style, src, t);
+    else drawBackground(ctx, W, H, style, src, t, backdrop?.canvas);
+    this.bgSlot = style.bg === 'picture' && !style.transparent ? { index: BG_SLOT, quad: rectQuad({ x: 0, y: 0, w: W, h: H }) } : null;
 
     const textStyle = textStyleOf(style);
     const tone = style.textOn ? toneOf(style, W, H, src) : null;
@@ -361,6 +403,11 @@ export class Renderer {
         style.layout === 'single' && style.perSlide ? opts.tiles ?? 0 : 0,
         style.layout === 'compare' ? opts.tiles ?? 0 : 0,
         style.layout === 'bento' ? [bentoCaptions(style), opts.tiles ?? 0, src.topDark] : 0,
+        ['hero', 'poster', 'series', 'dramatic', 'detail', 'compare'].includes(style.layout)
+          ? [style.bleed, style.ribbonOn, style.ribbon, style.slideTitles, style.labelBefore, style.labelAfter, style.labelFont, style.arrow, style.detailFrame,
+             style.textOn, style.headline, style.subline, style.badge, style.bg, style.palette, style.intensity, style.focusX, style.focusY,
+             opts.tiles ?? 0, (opts.slots ?? []).map((x, i) => (opts.manual?.[i] ? x.id : 0))]
+          : 0,
       ]);
       if (layerKey !== this.layerKey || !this.layer || !this.raw) {
         this.layerKey = layerKey;
@@ -396,12 +443,27 @@ export class Renderer {
       }
       ctx.restore();
     }
+
+    if (ROUNDED_BG.has(style.bg) && !style.transparent) {
+      // the whole visual has rounded corners: outside them stays transparent (PNG)
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-in';
+      roundRectPath(ctx, 0, 0, W, H, Math.min(W, H) * 0.035);
+      ctx.fillStyle = '#000';
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private buildLayer(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
     const k = style.shadow / 100;
     const tilt = tiltOf(style);
     if (style.layout === 'compare') return this.layerCompare(l, W, H, region, style, src, opts, u);
+    if (style.layout === 'hero') return this.layerHero(l, W, H, region, style, src, u);
+    if (style.layout === 'poster') return this.layerPoster(l, W, H, region, style, src, opts, u);
+    if (style.layout === 'series') return this.layerSeries(l, W, H, region, style, src, opts, u);
+    if (style.layout === 'dramatic') return this.layerDramatic(l, W, H, region, style, src, u);
+    if (style.layout === 'detail') return this.layerDetail(l, W, H, region, style, src);
     if (style.layout === 'bento') return this.layerBento(l, W, H, region, style, src, opts, u);
     const slots = slotsOf(src, opts);
 
@@ -537,6 +599,311 @@ export class Renderer {
     l.restore();
   }
 
+  /* ------------------------------------------------------------ recipe scenes */
+
+  private flatQuad(bx: CardBox): Quad {
+    return rectQuad({ x: bx.cx - bx.cw / 2, y: bx.cy - bx.ch / 2, w: bx.cw, h: bx.ch });
+  }
+
+  /** "Fond d'écran", "Paysage": one big straight window, maybe cut by an edge. */
+  private layerHero(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, u: number): void {
+    const card = this.cardFor(src, style);
+    const tilt = tiltOf(style);
+    const box = heroBox(W, H, card.w, card.h, style);
+    this.placement = { W, H, region, box, tilt, cardW: card.w, cardH: card.h };
+    this.shadowed(l, this.warped(card, box, tilt), style.shadow / 100, u, W, H);
+    this.slotQuads.push({ index: 0, quad: cardQuad(box, tilt) });
+  }
+
+  /** The icon of the app: the image put in the "Icône" slot, or a detailed square of the screenshot. */
+  private iconOf(src: SourceImage, opts: RenderOpts): { img: HTMLCanvasElement; crop: { x: number; y: number; w: number; h: number } } {
+    const own = namedSlot(opts, ICON_SLOT);
+    if (own) {
+      const s = Math.min(own.w, own.h);
+      return { img: own.canvas, crop: { x: (own.w - s) / 2, y: (own.h - s) / 2, w: s, h: s } };
+    }
+    let c = this.iconCrops.get(src.id);
+    if (!c) {
+      const gw = 64;
+      const gh = Math.max(8, Math.min(220, Math.round((gw * src.h) / src.w)));
+      const lum = sourceLum(src.canvas, gw, gh) ?? new Float32Array(gw * gh);
+      const frac = Math.min(1, Math.max(0.12, 0.2 * Math.min(1, src.h / src.w)));
+      const r = smartCrops(lum, gw, gh, src.w / src.h, [1], frac)[0];
+      c = { x: r.x * src.w, y: r.y * src.h, w: r.w * src.w, h: r.h * src.h };
+      if (this.iconCrops.size > 16) this.iconCrops.clear();
+      this.iconCrops.set(src.id, c);
+    }
+    return { img: src.canvas, crop: c };
+  }
+
+  /** A phone-shaped part of a screenshot (a tall one is kept whole). */
+  private phoneSource(img: SourceImage, which: number): SourceImage {
+    if (img.h / img.w > 1.35) return img;
+    const key = `${img.id}|${which}`;
+    let hit = this.phoneSrcs.get(key);
+    if (hit) return hit;
+    const asp = 0.46;
+    const gw = 64;
+    const gh = Math.max(8, Math.min(220, Math.round((gw * img.h) / img.w)));
+    const lum = sourceLum(img.canvas, gw, gh) ?? new Float32Array(gw * gh);
+    const crops = smartCrops(lum, gw, gh, img.w / img.h, [asp, asp, asp], Math.min(1, asp / (img.w / img.h)));
+    const r = crops[which % 3];
+    const sw = Math.max(8, Math.round(r.w * img.w)), sh = Math.max(8, Math.round(r.h * img.h));
+    const c = makeCanvas(sw, sh);
+    c.getContext('2d')!.drawImage(img.canvas, r.x * img.w, r.y * img.h, sw, sh, 0, 0, sw, sh);
+    hit = { ...img, id: img.id * 1000 + 500 + which, canvas: c, w: sw, h: sh, origW: sw, origH: sh, hasAlpha: false };
+    if (this.phoneSrcs.size > 12) this.phoneSrcs.clear();
+    this.phoneSrcs.set(key, hit);
+    return hit;
+  }
+
+  /** "Affiche": icon, name, tagline and button on the left, three phones fanned on the right. */
+  private layerPoster(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
+    const unit = Math.min(W, H);
+    const k = style.shadow / 100;
+    const slots = slotsOf(src, opts);
+    const imgs = [0, 1, 2].map((i) => this.phoneSource(slots[i] ?? src, slots[i] && slots[i] !== src ? 0 : i));
+    const cards = imgs.map((im) => this.cardFor(im, style, false, 'iphone'));
+    const textOn = style.textOn;
+    const L = posterLayout(W, H, { w: cards[0].w, h: cards[0].h }, textOn, style);
+    for (const p of L.phones) {
+      const c = cards[p.slot];
+      const s = Math.min(p.box.cw / c.w, p.box.ch / c.h);
+      const b = { ...p.box, cw: c.w * s, ch: c.h * s };
+      this.shadowed(l, this.warped(c, b, { rotX: 0, rotY: 0, rotZ: 0 }), k, u, W, H);
+      this.slotQuads.push({ index: p.slot, quad: this.flatQuad(b) });
+      if (p.slot === 0) this.placement = { W, H, region, box: b, tilt: { rotX: 0, rotY: 0, rotZ: 0 }, cardW: c.w, cardH: c.h };
+    }
+    if (L.text) {
+      const T = L.text;
+      const pal = paletteOf(style).map(hexRgb);
+      const lum = (c: number[]) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+      const darkBg = style.bg === 'poster' ? lum(pal[Math.min(1, pal.length - 1)]) < 0.42 : toneOf(style, W, H, src).dark;
+      const ink2 = darkBg ? 'rgba(255,255,255,0.86)' : '#1a1206';
+      const name = style.headline.trim();
+      const tag = style.subline.trim();
+      const cta = style.badge.trim() || 'Disponible maintenant';
+      const centre = L.align === 'center';
+      // sizes first (shrunk together until the block fits), then the block is centred vertically
+      const measure = (f: number) => {
+        const iconS = (centre ? Math.min(T.h * 0.34, T.w * 0.24) : Math.min(T.w * 0.46, T.h * 0.3)) * f;
+        const nameFit = name ? fitLines(l, name, (fs) => `700 ${fs}px ${SANS_P}`, T.w, 2, unit * (centre ? 0.085 : 0.1) * f, unit * 0.03, -0.03) : { fs: 0, lines: [] };
+        const tagFit = tag ? fitLines(l, tag, (fs) => `600 ${fs}px ${SANS_P}`, T.w, 2, Math.max(unit * 0.03 * f, nameFit.fs * 0.42), unit * 0.02, -0.01) : { fs: 0, lines: [] };
+        const ctaH = unit * 0.075 * Math.max(0.75, f);
+        const gap = unit * 0.035 * f;
+        const total = iconS + gap + nameFit.lines.length * nameFit.fs * 1.02 + (tagFit.lines.length ? gap * 0.4 + tagFit.lines.length * tagFit.fs * 1.2 : 0) + gap * 1.1 + ctaH;
+        return { iconS, nameFit, tagFit, ctaH, gap, total };
+      };
+      let f = 1;
+      let M = measure(f);
+      for (let i = 0; i < 6 && M.total > T.h; i++) M = measure((f *= (T.h / M.total) * 0.98));
+      const { iconS, nameFit, tagFit, ctaH, gap, total } = M;
+      let y = T.y + Math.max(0, (T.h - total) / 2);
+      const x = centre ? T.x + T.w / 2 : T.x;
+      const icon = this.iconOf(src, opts);
+      const ix = centre ? x - iconS / 2 : x;
+      drawIcon(l, icon.img, icon.crop, ix, y, iconS);
+      this.slotQuads.push({ index: ICON_SLOT, quad: rectQuad({ x: ix, y, w: iconS, h: iconS }) });
+      y += iconS + gap;
+      l.save();
+      l.textAlign = centre ? 'center' : 'left';
+      l.textBaseline = 'alphabetic';
+      l.font = `700 ${nameFit.fs}px ${SANS_P}`;
+      setSpacing(l, -0.03 * nameFit.fs);
+      l.fillStyle = '#ffffff';
+      l.shadowColor = 'rgba(0,0,0,0.22)';
+      l.shadowBlur = nameFit.fs * 0.25;
+      l.shadowOffsetY = nameFit.fs * 0.05;
+      for (const line of nameFit.lines) {
+        l.fillText(line, x, y + nameFit.fs * 0.82);
+        y += nameFit.fs * 1.02;
+      }
+      l.shadowColor = 'transparent';
+      if (tagFit.lines.length) {
+        y += gap * 0.4;
+        l.font = `600 ${tagFit.fs}px ${SANS_P}`;
+        setSpacing(l, -0.01 * tagFit.fs);
+        l.fillStyle = ink2;
+        for (const line of tagFit.lines) {
+          l.fillText(line, x, y + tagFit.fs * 0.9);
+          y += tagFit.fs * 1.2;
+        }
+      }
+      setSpacing(l, 0);
+      l.restore();
+      y += gap * 1.1;
+      drawCta(l, cta, x, y, ctaH, T.w, centre ? 'center' : 'left');
+    }
+    if (style.ribbonOn && style.ribbon.trim()) drawRibbon(l, style.ribbon.trim(), unit);
+  }
+
+  /** "Série": icon on the first image, then a spaced-out title and a window cut by the right edge on each image. */
+  private layerSeries(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
+    const tiles: Rect[] = (opts.tiles?.length ? opts.tiles : [{ x: 0, w: 1 }]).map((t) => ({ x: t.x * W, y: 0, w: t.w * W, h: H }));
+    const k = style.shadow / 100;
+    const slots = slotsOf(src, opts);
+    const tilt = tiltOf(style);
+    const pal = paletteOf(style);
+    const tone = toneOf(style, W, H, src);
+    const ink = style.bg === 'dot-paper' ? pal[2] ?? tone.ink : tone.ink;
+    const light = style.bg === 'dot-paper' ? mixCss(pal[2] ?? '#5d6b86', pal[0] ?? '#eef1f6', 0.45) : tone.muted;
+    const withIcon = tiles.length > 1;
+    tiles.forEach((tile, ti) => {
+      if (withIcon && ti === 0) {
+        const s = tile.w * 0.35;
+        const icon = this.iconOf(src, opts);
+        drawIcon(l, icon.img, icon.crop, tile.x + (tile.w - s) / 2, tile.y + (tile.h - s) / 2, s, 0.8);
+        this.slotQuads.push({ index: ICON_SLOT, quad: rectQuad({ x: tile.x + (tile.w - s) / 2, y: tile.y + (tile.h - s) / 2, w: s, h: s }) });
+        return;
+      }
+      const j = withIcon ? ti - 1 : ti;
+      let bottom = tile.y + tile.h * 0.08;
+      const title = style.textOn ? (style.slideTitles[j] ?? '').trim() : '';
+      if (title) {
+        const maxW = tile.w * 0.84;
+        const text = title.toUpperCase();
+        const fit = fitLines(l, text, (fs) => `500 ${fs}px ${MONO}`, maxW, 3, tile.w * 0.046, tile.w * 0.024, 0.16);
+        const fs = fit.fs;
+        l.save();
+        l.font = `500 ${fs}px ${MONO}`;
+        setSpacing(l, fs * 0.16);
+        l.textBaseline = 'alphabetic';
+        // second half of the sentence in a lighter tint
+        const words = text.split(/\s+/).filter(Boolean);
+        const half = Math.ceil(words.length / 2);
+        let wi = 0;
+        let y = tile.y + tile.h * 0.08;
+        const space = l.measureText(' ').width;
+        for (const line of wrapWords(l, text, maxW).slice(0, 3)) {
+          const lw = l.measureText(line).width;
+          let x = tile.x + (tile.w - lw) / 2;
+          l.textAlign = 'left';
+          for (const w of line.split(' ')) {
+            l.fillStyle = wi < half ? ink : light;
+            l.fillText(w, x, y + fs * 0.9);
+            x += l.measureText(w).width + space;
+            wi++;
+          }
+          y += fs * 1.35;
+        }
+        setSpacing(l, 0);
+        l.restore();
+        bottom = y;
+      }
+      const img = slots[j] ?? src;
+      const c = this.cardFor(img, style, img.id !== src.id);
+      const box = seriesWindow(tile, bottom, c.w, c.h, style);
+      if (j === 0) this.placement = { W, H, region, box, tilt, cardW: c.w, cardH: c.h };
+      l.save();
+      l.beginPath();
+      l.rect(tile.x, tile.y, tile.w, tile.h);
+      l.clip();
+      this.shadowed(l, this.warped(c, box, tilt), k, u, W, H);
+      l.restore();
+      const x0 = Math.max(tile.x, box.cx - box.cw / 2), y0 = Math.max(tile.y, box.cy - box.ch / 2);
+      const x1 = Math.min(tile.x + tile.w, box.cx + box.cw / 2), y1 = Math.min(tile.y + tile.h, box.cy + box.ch / 2);
+      this.slotQuads.push({ index: j, quad: rectQuad({ x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }) });
+    });
+  }
+
+  /** "Spectaculaire": strong perspective, cropped, the far side out of focus, a rim of light. */
+  private layerDramatic(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, u: number): void {
+    const card = this.cardFor(src, style);
+    const tilt = tiltOf(style);
+    const m: CardMetrics = { ...cardMetrics(src.w, src.h, style.frame, this.warp.maxTexture), w: card.w, h: card.h };
+    const box = mainPlacement(style, W, H, region, m);
+    this.placement = { W, H, region, box, tilt, cardW: card.w, cardH: card.h };
+    const pal = paletteOf(style);
+    const unit = Math.min(W, H);
+    // coloured glow behind the device
+    const glowCol = hexRgb(pal[Math.min(1, pal.length - 1)]);
+    const g = l.createRadialGradient(box.cx, box.cy, 0, box.cx, box.cy, Math.max(box.cw, box.ch) * 0.7);
+    g.addColorStop(0, `rgba(${glowCol.join(',')},0.35)`);
+    g.addColorStop(1, `rgba(${glowCol.join(',')},0)`);
+    l.fillStyle = g;
+    l.fillRect(0, 0, W, H);
+    const raw = this.warped(card, box, tilt);
+    this.shadowed(l, raw, style.shadow / 100, u, W, H);
+    // depth of field: a blurred copy, faded in toward the far corner
+    const map = projector(box.cx, box.cy, box.cw, box.ch, tilt);
+    const corners = [map(0, 0), map(1, 0), map(1, 1), map(0, 1)];
+    const near = corners.reduce((a, b) => (b.w < a.w ? b : a));
+    const far = corners.reduce((a, b) => (b.w > a.w ? b : a));
+    const f = 10;
+    const small = makeCanvas(Math.max(8, W / f), Math.max(8, H / f));
+    const sx = small.getContext('2d')!;
+    sx.imageSmoothingEnabled = true;
+    sx.imageSmoothingQuality = 'high';
+    sx.drawImage(raw, 0, 0, small.width, small.height);
+    const blur = makeCanvas(W, H);
+    const bx = blur.getContext('2d')!;
+    bx.imageSmoothingEnabled = true;
+    bx.imageSmoothingQuality = 'high';
+    bx.drawImage(small, 0, 0, W, H);
+    bx.globalCompositeOperation = 'destination-in';
+    const mg = bx.createLinearGradient(near.x, near.y, far.x, far.y);
+    mg.addColorStop(0, 'rgba(0,0,0,0)');
+    mg.addColorStop(0.45, 'rgba(0,0,0,0)');
+    mg.addColorStop(0.85, 'rgba(0,0,0,0.95)');
+    mg.addColorStop(1, 'rgba(0,0,0,1)');
+    bx.fillStyle = mg;
+    bx.fillRect(0, 0, W, H);
+    l.drawImage(blur, 0, 0);
+    // rim light along the near edges
+    const r = (style.frame === 'iphone' ? 0.17 * card.w : style.radius * (card.w / 1000)) * (box.cw / card.w);
+    const pts = projectedRoundRect(map, box.cw, box.ch, r);
+    l.save();
+    l.beginPath();
+    pts.forEach((p, i) => (i ? l.lineTo(p.x, p.y) : l.moveTo(p.x, p.y)));
+    l.closePath();
+    const rg = l.createLinearGradient(near.x, near.y, far.x, far.y);
+    rg.addColorStop(0, 'rgba(255,255,255,0.85)');
+    rg.addColorStop(0.5, 'rgba(255,255,255,0.25)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    l.strokeStyle = rg;
+    l.lineWidth = Math.max(1.5, unit * 0.003);
+    l.shadowColor = `rgba(${glowCol.join(',')},0.9)`;
+    l.shadowBlur = unit * 0.02;
+    l.stroke();
+    l.restore();
+    this.slotQuads.push({ index: 0, quad: cardQuad(box, tilt) });
+  }
+
+  /** "Détail": one area magnified in a clean card, or in a thick vivid frame. */
+  private layerDetail(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage): void {
+    const unit = Math.min(W, H);
+    const D = detailLayout(W, H, src.w, src.h, style);
+    const { card, crop } = D;
+    const vivid = style.detailFrame === 'vivid';
+    const r = vivid ? unit * 0.022 : Math.max(4, style.radius * (unit / 1000));
+    l.save();
+    roundRectPath(l, card.x, card.y, card.w, card.h, r);
+    if (style.shadow > 0) {
+      l.shadowColor = `rgba(0,0,0,${0.25 * (style.shadow / 100)})`;
+      l.shadowBlur = unit * 0.05 * (style.shadow / 100);
+      l.shadowOffsetY = unit * 0.015 * (style.shadow / 100);
+    }
+    l.fillStyle = src.topDark ? '#111114' : '#ffffff';
+    l.fill();
+    l.restore();
+    l.save();
+    roundRectPath(l, card.x, card.y, card.w, card.h, r);
+    l.clip();
+    l.imageSmoothingEnabled = true;
+    l.imageSmoothingQuality = 'high';
+    l.drawImage(src.canvas, crop.x, crop.y, crop.w, crop.h, card.x, card.y, card.w, card.h);
+    l.restore();
+    if (!vivid) {
+      roundRectPath(l, card.x + 0.5, card.y + 0.5, card.w - 1, card.h - 1, r);
+      l.lineWidth = Math.max(1, unit * 0.0012);
+      l.strokeStyle = 'rgba(0,0,0,0.11)';
+      l.stroke();
+    }
+    const box = { cx: card.x + card.w / 2, cy: card.y + card.h / 2, cw: card.w, ch: card.h };
+    this.placement = { W, H, region, box, tilt: { rotX: 0, rotY: 0, rotZ: 0 }, cardW: card.w, cardH: card.h };
+    this.slotQuads.push({ index: 0, quad: rectQuad(card) });
+  }
+
   private layerCompare(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
     const unit = Math.min(W, H);
     const slots = slotsOf(src, opts);
@@ -551,7 +918,14 @@ export class Renderer {
       const i = tiles.length / 2;
       splitX = ((tiles[i - 1].x + tiles[i - 1].w + tiles[i].x) / 2) * W;
     }
-    const P = comparePanels(region, a, b, style, unit, splitX);
+    // big labels above the two screens ("Avant" / "Après"), when there is room side by side
+    const labels = [style.labelBefore.trim(), style.labelAfter.trim()];
+    const hasLabels = !!(labels[0] || labels[1]);
+    const labelH = hasLabels ? unit * 0.19 : 0;
+    const cut = hasLabels ? { ...region, y: region.y + labelH, h: region.h - labelH } : region;
+    let P = comparePanels(cut, a, b, style, unit, splitX);
+    if (!P.side) P = comparePanels(region, a, b, style, unit, splitX);
+    const bigLabels = hasLabels && P.side;
     const raw = this.raw!;
     const r = raw.getContext('2d')!;
     const k = style.shadow / 100;
@@ -575,8 +949,15 @@ export class Renderer {
       const inset = Math.max(fs * 0.7, box.cw * 0.03);
       pill(l, box.cx - box.cw / 2 + inset, box.cy - box.ch / 2 + m.inner.y * s + inset, label, fs, bg, ink, box.cw - inset * 2);
     };
-    pillAt(0, 'Avant', 'rgba(255,255,255,0.94)', '#3a3a40');
-    pillAt(1, 'Après', '#121215', '#ffffff');
+    if (bigLabels) {
+      this.drawDuoLabels(l, W, H, style, src, P.boxes, labels, unit);
+      this.placement = { W, H, region, box: P.boxes[1], tilt: { rotX: 0, rotY: 0, rotZ: 0 }, cardW: b.w, cardH: b.h };
+      const flatB = (bx: CardBox) => rectQuad({ x: bx.cx - bx.cw / 2, y: bx.cy - bx.ch / 2, w: bx.cw, h: bx.ch });
+      this.slotQuads = [{ index: 1, quad: flatB(P.boxes[0]) }, { index: 0, quad: flatB(P.boxes[1]) }];
+      return;
+    }
+    pillAt(0, labels[0] || 'Avant', 'rgba(255,255,255,0.94)', '#3a3a40');
+    pillAt(1, labels[1] || 'Après', '#121215', '#ffffff');
     // a small round arrow between the two
     const [p, q] = P.boxes;
     const mx = splitX ?? (P.side ? (p.cx + p.cw / 2 + q.cx - q.cw / 2) / 2 : (p.cx + q.cx) / 2);
@@ -608,6 +989,43 @@ export class Renderer {
     this.placement = { W, H, region, box: P.boxes[1], tilt: { rotX: 0, rotY: 0, rotZ: 0 }, cardW: b.w, cardH: b.h };
     const flat = (bx: CardBox) => rectQuad({ x: bx.cx - bx.cw / 2, y: bx.cy - bx.ch / 2, w: bx.cw, h: bx.ch });
     this.slotQuads = [{ index: 1, quad: flat(P.boxes[0]) }, { index: 0, quad: flat(P.boxes[1]) }];
+  }
+
+  /** Big "Avant" / "Après" titles over the two screens (serif or bold) and a thin hand-drawn arrow. */
+  private drawDuoLabels(l: CanvasRenderingContext2D, W: number, H: number, style: Style, src: SourceImage, boxes: [CardBox, CardBox], labels: string[], unit: number): void {
+    const ink = toneOf(style, W, H, src).ink;
+    const serif = style.labelFont === 'serif';
+    const font = (fs: number) => (serif ? `400 ${fs}px ${SERIF}` : `700 ${fs}px ${SANS_P}`);
+    const top = Math.min(boxes[0].cy - boxes[0].ch / 2, boxes[1].cy - boxes[1].ch / 2);
+    const maxW = Math.min(boxes[0].cw, boxes[1].cw) * 1.05;
+    let fs = unit * (serif ? 0.12 : 0.085);
+    l.save();
+    for (let i = 0; i < 20; i++) {
+      l.font = font(fs);
+      if (Math.max(...labels.map((t) => l.measureText(t).width)) <= maxW) break;
+      fs *= 0.92;
+    }
+    l.font = font(fs);
+    setSpacing(l, (serif ? -0.035 : -0.03) * fs);
+    l.fillStyle = ink;
+    l.textAlign = 'center';
+    l.textBaseline = 'alphabetic';
+    const base = top - unit * 0.045;
+    const widths = labels.map((t) => l.measureText(t).width);
+    labels.forEach((t, i) => t && l.fillText(t, boxes[i].cx, base));
+    setSpacing(l, 0);
+    l.restore();
+    if (!style.arrow || !labels[0] || !labels[1]) return;
+    const gap = unit * 0.03;
+    let x0 = boxes[0].cx + widths[0] / 2 + gap, x1 = boxes[1].cx - widths[1] / 2 - gap;
+    let y0 = base - fs * 0.45, y1 = base - fs * 0.45;
+    if (x1 - x0 < unit * 0.12) {
+      // labels too close: the arrow goes over them, from one to the other
+      x0 = boxes[0].cx + widths[0] * 0.15;
+      x1 = boxes[1].cx - widths[1] * 0.15;
+      y0 = y1 = base - fs * 1.0;
+    }
+    drawHandArrow(l, x0, y0, x1, y1 + fs * 0.08, fs * 0.55, Math.max(1.5, unit * 0.0042), ink);
   }
 
   private layerBento(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {

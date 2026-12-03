@@ -5,7 +5,7 @@ import { luma } from './util';
 import { arcField, barsField, ditherIndices, gradientLum, asciiLum, meshField, normalizeLum, resampleLum } from './fields';
 import { BAYER8, boxBlur, fbm, GLYPH_RAMP, glyphIndex, hexToRgb, LOOP_SECONDS, loopPhase, noise2, paletteRgb, rng, samplePalette } from './util';
 
-const IDS = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint'];
+const IDS = ['tilted-dots', 'floating-mesh', 'banner-ascii', 'layered-bars', 'light-arc', 'dither-pixels', 'auto-tint', 'wallpaper', 'plain', 'picture', 'poster', 'dot-paper', 'halftone'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 describe('contract', () => {

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { captionStatus } from '../core/caption';
 import { FORMATS, sizeLabel } from '../core/formats';
-import { backgroundOf } from '../render/backgrounds';
+import type { SourceImage } from '../render/card';
+import { BackgroundPicker } from './BackgroundPicker';
+import { SceneOptions, SceneTextFields } from './SceneOptions';
 import { type ExportType, type FrameKind, type Style, type TextPos } from '../core/state';
 import { LOOP_SECONDS } from '../scenes/util';
-import { ActionButton, ChoiceRow, ColorField, Icon, Panel, Section, SectionAction, SliderRow, TextRow, ToggleCard } from './controls';
+import { ActionButton, ChoiceRow, Icon, Panel, Section, SectionAction, SliderRow, TextRow, ToggleCard } from './controls';
 import { RatioSwatch, shortName } from './LeftPanel';
 import { NetworkLogo } from './logos/NetworkLogo';
 
@@ -36,6 +38,15 @@ interface RightProps {
   onExportZip: () => void;
   onCopyCaption: () => Promise<boolean>;
   onCollapse: () => void;
+  /** The user's own picture is in the "Fond" slot. */
+  hasOwnBackdrop: boolean;
+  onPickBackdrop: () => void;
+  onClearBackdrop: () => void;
+  /** Background tiles are painted from this screenshot. */
+  thumbSrc: SourceImage;
+  fontEpoch: number;
+  /** Number of images of the active format (split posts > 1). */
+  slides?: number;
 }
 
 const FRAMES: { value: FrameKind; label: string; title: string }[] = [
@@ -51,8 +62,6 @@ const TEXT_POS: { value: TextPos; label: string }[] = [
   { value: 'top', label: 'Haut' },
   { value: 'bottom', label: 'Bas' },
 ];
-
-const gradient = (colors: string[]) => `linear-gradient(90deg, ${colors.join(', ')})`;
 
 function Counter({ text, network, label }: { text: string; network: 'x' | 'linkedin'; label: string }) {
   const st = captionStatus(text, network);
@@ -73,8 +82,6 @@ function Counter({ text, network, label }: { text: string; network: 'x' | 'linke
 
 export function RightPanel(p: RightProps) {
   const { style, onStyle } = p;
-  const bg = backgroundOf(style);
-  const pal = bg.palettes.find((x) => x.name === style.palette) ?? bg.palettes[0];
   const [copied, setCopied] = useState(false);
   const [allFormats, setAllFormats] = useState(false);
   const ext = p.exportType.toUpperCase();
@@ -85,24 +92,17 @@ export function RightPanel(p: RightProps) {
   return (
     <Panel side="right" title="Style" label="Style et export" onCollapse={p.onCollapse}>
       <Section title="Fond">
-        <ColorField
-          label={`Palette du fond ${bg.name}`}
-          swatch={gradient(pal?.colors ?? bg.defaultPalette)}
-          name={pal?.name ?? bg.name}
-          value={pal?.name ?? ''}
-          options={bg.palettes.map((x) => ({ name: x.name, swatch: gradient(x.colors) }))}
-          onPick={(name) => onStyle({ palette: name })}
-          percent={style.intensity}
-          onPercent={(v) => onStyle({ intensity: v })}
+        <BackgroundPicker
+          style={style}
+          onStyle={onStyle}
+          src={p.thumbSrc}
+          fontEpoch={p.fontEpoch}
+          hasOwnBackdrop={p.hasOwnBackdrop}
+          onPickBackdrop={p.onPickBackdrop}
+          onClearBackdrop={p.onClearBackdrop}
         />
       </Section>
-      <ToggleCard
-        label="Fond transparent"
-        description={style.transparent ? (p.exportType === 'jpg' ? 'Le JPG n’a pas de transparence : fond blanc. Choisis PNG.' : 'Seule la capture et son ombre sont exportées (PNG).') : 'Pour poser la capture sur ta propre page.'}
-        checked={style.transparent}
-        onChange={(v) => onStyle({ transparent: v })}
-        testId="transparent-bg"
-      />
+      <SceneOptions style={style} onStyle={onStyle} />
 
       <Section title="Position">
         <div className="fields">
@@ -122,12 +122,13 @@ export function RightPanel(p: RightProps) {
         onChange={p.onLinked}
         testId="link-formats"
       />
-      {p.activeIsSplit && (style.layout ?? 'single') === 'single' && (
+      {p.activeIsSplit && ['single', 'hero'].includes(style.layout ?? 'single') && (
         <ToggleCard
           label="Une capture par image"
           description={style.perSlide ? 'Chaque image du carrousel montre sa capture : glisse une image sur chacune, ou clique dessus.' : 'Une seule capture traverse toutes les images (panorama).'}
-          checked={!!style.perSlide}
-          onChange={(v) => onStyle({ perSlide: v })}
+          checked={!!style.perSlide && style.layout !== 'hero'}
+          // the hero window is one wide shot: one capture per image uses the plain layout
+          onChange={(v) => onStyle(style.layout === 'hero' ? { perSlide: v, layout: 'single' } : { perSlide: v })}
           testId="per-slide"
         />
       )}
@@ -155,7 +156,6 @@ export function RightPanel(p: RightProps) {
       <Section title="Finition">
         <div className="fields">
           <SliderRow label="Ombre" value={style.shadow} min={0} max={100} unit="%" reset={60} onChange={(v) => onStyle({ shadow: v })} />
-          <SliderRow label="Grain" value={style.grain} min={0} max={100} unit="%" reset={10} onChange={(v) => onStyle({ grain: v })} />
         </div>
       </Section>
 
@@ -175,7 +175,8 @@ export function RightPanel(p: RightProps) {
       </Section>
 
       <ToggleCard label="Texte sur l’image" description="Un titre et une phrase à côté de la capture." checked={style.textOn} onChange={(v) => onStyle({ textOn: v })} testId="text-on" />
-      {style.textOn && (
+      {style.textOn && (style.layout === 'series' || style.layout === 'poster') && <SceneTextFields style={style} onStyle={onStyle} slides={p.slides ?? 1} />}
+      {style.textOn && style.layout !== 'series' && style.layout !== 'poster' && (
         <div className="fields fields-loose">
           <TextRow label="Titre" value={style.headline} maxLength={120} placeholder="Ton titre" onChange={(v) => onStyle({ headline: v })} />
           <TextRow label="Sous-titre" value={style.subline} maxLength={200} placeholder="Une phrase" onChange={(v) => onStyle({ subline: v })} />

@@ -11,6 +11,15 @@
 /** Longest slot list kept in settings. */
 export const MAX_SLOTS = 8;
 
+/** Named slots, filled only by hand: the background picture ("Fond") and the app icon ("Icône"). */
+export const BG_SLOT = 6;
+export const ICON_SLOT = 7;
+
+/** Name shown for a named slot, null for the numbered ones. */
+export function slotLabel(index: number): string | null {
+  return index === BG_SLOT ? 'Fond' : index === ICON_SLOT ? 'Icône' : null;
+}
+
 /** Image key shown in each of the `n` slots. `chosen[i]` = key the user put in slot i ('' = automatic). */
 export function resolveSlots(listKeys: readonly string[], selectedKey: string, chosen: readonly string[], n: number): string[] {
   const count = Math.max(1, Math.min(MAX_SLOTS, Math.floor(n)));

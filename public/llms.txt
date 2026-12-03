@@ -13,6 +13,8 @@ Start with `list_formats` and `list_scenes`, ask the person for the screenshot a
 
 - list_formats(network?): every format with id, network, pixel size, number of images (split carousels)
 - list_scenes(): scene presets, backgrounds and their palettes, frames
+- list_backgrounds(): background families (Unis, Dégradés, Fonds d’écran, Photos et peintures, Points, Trame, ASCII, Pixels, Lumière, Couleurs auto, Transparent) and their variants
+- set_background({family, variant?, params?: {intensity, grain}}): any background with any scene; kept when the scene changes
 - load_image({data_url | base64 + mime_type | url, name?}): the screenshot to showcase (PNG/JPG/WebP, ≤ 80 MB)
 - set_format({format, select_only?}), set_scene({scene}), set_style({tilt_x, tilt_y, tilt_z, zoom, position_x, position_y, fit, shadow, radius, frame, background, palette, intensity, grain, text_visible, text_position})
 - set_text({headline?, subline?, badge?, caption?, show_text?})

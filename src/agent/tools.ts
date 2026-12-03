@@ -10,6 +10,7 @@ import { applyScene, BG_IDS, SCENES, styleFor, patchStyle, type ExportType, type
 import { CAPTION_LIMITS, captionStatus, type CaptionNetwork } from '../core/caption';
 import { truncateLinkedIn, truncateX } from '../feed/caption';
 import { backgrounds, getBackground } from '../scenes';
+import { BG_FAMILIES, findVariant, variantPatch } from '../core/bgFamilies';
 import { ToolError, validate, type JsonSchema } from './validate';
 
 export interface RenderedFile {
@@ -355,6 +356,46 @@ export const TOOLS: ToolDef[] = [
       const tall = img.height / img.width > 1.35;
       host.setState((p) => patchStyle(p, (st) => applyScene(st, v.scene, tall)));
       return { ok: true, state: snapshot(host) };
+    },
+  },
+  {
+    name: 'list_backgrounds',
+    title: 'Lister les fonds',
+    description:
+      'Liste les familles de fonds (Unis, Dégradés, Fonds d’écran, Photos et peintures, Points, Trame, ASCII, Pixels, Lumière, Couleurs auto, Transparent) et leurs variantes. N’importe quel fond va avec n’importe quelle scène.',
+    inputSchema: obj({}),
+    readOnly: true,
+    async run(_host, input) {
+      validate(input, this.inputSchema);
+      return {
+        families: BG_FAMILIES.map((f) => ({ id: f.id, name: f.name, description: f.hint, variants: f.variants.filter((v) => !v.own).map((v) => ({ id: v.id, name: v.name })) })),
+        params: { intensity: '0..100', grain: '0..100' },
+      };
+    },
+  },
+  {
+    name: 'set_background',
+    title: 'Choisir le fond',
+    description:
+      'Choisit le fond, indépendamment de la scène : une famille (voir list_backgrounds), une variante (id ou nom ; défaut : la première) et des réglages. Ce choix est gardé quand la scène change.',
+    inputSchema: obj(
+      {
+        family: { type: 'string', enum: BG_FAMILIES.map((f) => f.id), description: 'Id de la famille.' },
+        variant: { type: 'string', maxLength: 80, description: 'Id ou nom de la variante.' },
+        params: obj({
+          intensity: { type: 'number', minimum: 0, maximum: 100, description: 'Force du fond.' },
+          grain: { type: 'number', minimum: 0, maximum: 100, description: 'Grain.' },
+        }),
+      },
+      ['family'],
+    ),
+    async run(host, input) {
+      const v = validate<{ family: string; variant?: string; params?: { intensity?: number; grain?: number } }>(input, this.inputSchema);
+      const found = findVariant(v.family, v.variant);
+      if (!found || found.own) throw new ToolError(`variante inconnue : ${v.variant}`, `unknown variant: ${v.variant}`);
+      const patch = { ...variantPatch(found), ...(v.params?.intensity !== undefined ? { intensity: v.params.intensity } : {}), ...(v.params?.grain !== undefined ? { grain: v.params.grain } : {}) };
+      host.setState((p) => patchStyle(p, patch));
+      return { ok: true, background: { family: v.family, variant: found.id }, state: snapshot(host) };
     },
   },
   {

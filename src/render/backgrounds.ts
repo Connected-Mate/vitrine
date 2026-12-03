@@ -1,4 +1,4 @@
-import { getBackground, type SceneBackground, type SceneId } from '../scenes';
+import { getBackground, onPictureLoad, type SceneBackground, type SceneId } from '../scenes';
 import type { Style } from '../core/state';
 import type { SourceImage } from './card';
 import { makeCanvas, type RGB } from './util';
@@ -22,7 +22,7 @@ export function isAnimated(bg: SceneId): boolean {
   return getBackground(bg).animated;
 }
 
-export function drawBackground(ctx: CanvasRenderingContext2D, W: number, H: number, style: Style, src: SourceImage | null, t: number): void {
+export function drawBackground(ctx: CanvasRenderingContext2D, W: number, H: number, style: Style, src: SourceImage | null, t: number, backdrop?: HTMLCanvasElement): void {
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -32,6 +32,7 @@ export function drawBackground(ctx: CanvasRenderingContext2D, W: number, H: numb
     seed: 7,
     intensity: Math.min(1, Math.max(0, style.intensity / 100)),
     source: src?.canvas,
+    backdrop,
   });
   ctx.restore();
 }
@@ -80,6 +81,13 @@ let fontEpoch = 0;
 export function bumpFontEpoch(): void {
   fontEpoch++;
 }
+
+/** Event fired on window when a background picture has loaded: views redraw. */
+export const ASSET_EVENT = 'vitrine:asset';
+onPictureLoad(() => {
+  toneCache.clear();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ASSET_EVENT));
+});
 export function getFontEpoch(): number {
   return fontEpoch;
 }
