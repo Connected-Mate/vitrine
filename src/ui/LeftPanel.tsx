@@ -1,149 +1,175 @@
 import { useEffect, useRef } from 'react';
-import { FORMATS, NETWORK_LABEL, sizeLabel, type Format, type Network } from '../core/formats';
+import { FORMATS, NETWORK_LABEL, sizeLabel, type Format } from '../core/formats';
 import { applyScene, DEFAULT_STYLE, SCENES, type Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import type { Renderer } from '../render/renderer';
-import { Section } from './controls';
+import { Icon, ListRow, Panel, Section, SectionAction, Tile } from './controls';
 
-function RatioGlyph({ f }: { f: Format }) {
+/** Short names shown on the format tiles. */
+export const FORMAT_SHORT: Record<string, string> = {
+  'x-single': 'X 16:9',
+  'x-portrait': 'X 4:5',
+  'x-split-2': 'X ×2',
+  'x-split-3': 'X ×3',
+  'x-split-4': 'X ×4',
+  'linkedin-square': 'LinkedIn carré',
+  'linkedin-portrait': 'LinkedIn 4:5',
+  'linkedin-landscape': 'LinkedIn lien',
+  'instagram-square': 'Insta carré',
+  'instagram-portrait': 'Insta 4:5',
+  'instagram-story': 'Story',
+  'open-graph': 'Open Graph',
+  'product-hunt': 'Product Hunt',
+};
+
+export const shortName = (f: Format) => FORMAT_SHORT[f.id] ?? `${NETWORK_LABEL[f.network]} ${f.name}`;
+
+/** The format's shape, drawn inside the tile's swatch (one block per image of a split). */
+export function RatioSwatch({ f, fill }: { f: Format; fill: string }) {
   const n = f.split ?? 1;
-  // all glyphs share one height scale so ratios compare at a glance
-  const maxH = 22;
-  const maxW = 40;
-  const s = Math.min(maxH / f.h, (maxW - (n - 1) * 2) / (n * f.w), 22 / 1080);
-  const w = Math.max(4, f.w * s);
-  const h = Math.max(6, f.h * s);
+  const maxH = 12;
+  const maxW = 48;
+  const s = Math.min(maxH / f.h, (maxW - (n - 1) * 2) / (n * f.w));
+  const w = Math.max(4, Math.round(f.w * s));
+  const h = Math.max(5, Math.round(f.h * s));
   return (
-    <span className="ratio" aria-hidden="true">
+    <span className="ratio">
       {Array.from({ length: n }, (_, i) => (
-        <i key={i} style={{ width: w, height: h }} />
+        <i key={i} style={{ width: w, height: h, background: fill }} />
       ))}
     </span>
   );
 }
 
+/** Short scene names for the tiles; the full name stays in the tooltip. */
+const SCENE_SHORT: Record<string, string> = { couches: 'Couches', arc: 'Arc', pixels: 'Pixels' };
+
+export interface ImageItem {
+  key: string;
+  src: SourceImage;
+  name: string;
+}
+
 interface LeftProps {
   active: string;
-  selected: string[];
   style: Style;
-  src: SourceImage | null;
-  thumbSrc: SourceImage | null;
+  images: ImageItem[];
+  selectedImage: string;
+  thumbSrc: SourceImage;
   renderer: Renderer;
   fontEpoch: number;
   onActivate: (id: string) => void;
-  onToggle: (id: string) => void;
   onScene: (id: string) => void;
+  onSelectImage: (key: string) => void;
+  onRemoveImage: (key: string) => void;
+  onAddImage: () => void;
+  onCollapse: () => void;
 }
 
-const GROUPS: Network[] = ['x', 'linkedin', 'instagram', 'web'];
-
-export function LeftPanel({ active, selected, style, src, thumbSrc, renderer, fontEpoch, onActivate, onToggle, onScene }: LeftProps) {
-  const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({});
-
-  // Scene thumbnails are real renders of the current capture, one scene per idle slot.
+function Thumb({ src }: { src: SourceImage }) {
+  const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const image = src ?? thumbSrc;
-    if (!image) return;
+    const c = ref.current;
+    if (!c) return;
+    c.width = 28;
+    c.height = 28;
+    const ctx = c.getContext('2d')!;
+    const s = Math.max(28 / src.w, 28 / src.h);
+    ctx.clearRect(0, 0, 28, 28);
+    ctx.drawImage(src.canvas, (28 - src.w * s) / 2, (28 - src.h * s) / 2, src.w * s, src.h * s);
+  }, [src]);
+  return <canvas ref={ref} width={28} height={28} />;
+}
+
+export function LeftPanel(p: LeftProps) {
+  const { active, style, renderer, fontEpoch } = p;
+  const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({});
+  const current = p.images.find((i) => i.key === p.selectedImage)?.src ?? p.thumbSrc;
+
+  // Scene swatches are real renders of the current capture, one scene per idle slot.
+  useEffect(() => {
+    const image = current;
     let cancelled = false;
     const tall = image.h / image.w > 1.35;
     const queue = [...SCENES];
-    const work = makeWork();
-    function makeWork() {
-      return () => {
-        if (cancelled) return;
-        const scene = queue.shift();
-        if (!scene) return;
-        const cv = thumbs.current[scene.id];
-        if (cv) {
-          cv.width = 232;
-          cv.height = 146;
-          const st = applyScene({ ...DEFAULT_STYLE, headline: 'Votre titre', subline: '', badge: '' }, scene.id, tall);
-          renderer.render(cv, st, image, 2.4);
-        }
-        setTimeout(work, 30);
-      };
-    }
+    const work = () => {
+      if (cancelled) return;
+      const scene = queue.shift();
+      if (!scene) return;
+      const cv = thumbs.current[scene.id];
+      if (cv) {
+        cv.width = 228;
+        cv.height = 144;
+        const st = applyScene({ ...DEFAULT_STYLE, headline: 'Votre titre', subline: '', badge: '' }, scene.id, tall);
+        renderer.render(cv, st, image, 2.4);
+      }
+      setTimeout(work, 30);
+    };
     const id = setTimeout(work, 60);
     return () => {
       cancelled = true;
       clearTimeout(id);
     };
-  }, [src, thumbSrc, renderer, fontEpoch]);
+  }, [current, renderer, fontEpoch]);
 
   return (
-    <aside className="panel panel-left" aria-label="Formats et scènes">
-      <header className="panel-head">
-        <span className="brand">
-          <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#141416" />
-            <path d="M8 21 14 9h10l-6 12z" fill="#f5f5f5" />
-            <path d="M8 21h10l-1.600 3.200H6.400z" fill="#ff5a3c" />
-          </svg>
-          Vitrine
-        </span>
-        <span className="panel-count" aria-live="polite">{selected.length} format{selected.length > 1 ? 's' : ''} à exporter</span>
-      </header>
-      <div className="panel-scroll">
-        <Section title="Formats">
-          {GROUPS.map((net) => (
-            <div className="format-group" key={net} role="group" aria-label={`Formats ${NETWORK_LABEL[net]}`}>
-              <h3>{NETWORK_LABEL[net]}</h3>
-              <div className="format-grid">
-                {FORMATS.filter((f) => f.network === net).map((f) => {
-                  const isActive = f.id === active;
-                  const isSel = selected.includes(f.id);
-                  return (
-                    <div key={f.id} className={`format${isActive ? ' is-active' : ''}${isSel ? ' is-selected' : ''}`}>
-                      <button
-                        type="button"
-                        className="format-main"
-                        aria-pressed={isActive}
-                        aria-label={`${NETWORK_LABEL[f.network]} ${f.name}, ${sizeLabel(f)} pixels : afficher`}
-                        data-format={f.id}
-                        onClick={() => onActivate(f.id)}
-                      >
-                        <RatioGlyph f={f} />
-                        <span className="format-text">
-                          <b>{f.name}</b>
-                          <small>{sizeLabel(f)}</small>
-                        </span>
-                      </button>
-                      <label className="format-check" title={isSel ? 'Retirer de l’export' : 'Ajouter à l’export'}>
-                        <input
-                          type="checkbox"
-                          checked={isSel}
-                          onChange={() => onToggle(f.id)}
-                          aria-label={`Inclure ${NETWORK_LABEL[f.network]} ${f.name} dans l’export`}
-                          data-format-check={f.id}
-                        />
-                        <span aria-hidden="true" />
-                      </label>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+    <Panel side="left" title="Mise en page" label="Mise en page : formats, scènes et images" onCollapse={p.onCollapse}>
+      <Section title="Format">
+        <div className="tiles" role="group" aria-label="Format">
+          {FORMATS.map((f) => (
+            <Tile
+              key={f.id}
+              name={shortName(f)}
+              pressed={f.id === active}
+              title={`${NETWORK_LABEL[f.network]} · ${f.name} · ${sizeLabel(f)}`}
+              data={{ 'data-format': f.id, 'aria-label': `${shortName(f)}, ${sizeLabel(f)} pixels` }}
+              onClick={() => p.onActivate(f.id)}
+              swatch={<RatioSwatch f={f} fill="rgba(13,13,13,.72)" />}
+            />
           ))}
-        </Section>
-        <Section title="Scènes">
-          <div className="scene-grid" role="group" aria-label="Scènes">
-            {SCENES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`scene${style.scene === s.id ? ' is-active' : ''}`}
-                aria-pressed={style.scene === s.id}
-                title={s.title}
-                data-scene={s.id}
-                onClick={() => onScene(s.id)}
-              >
-                <canvas ref={(el) => { thumbs.current[s.id] = el; }} width={232} height={146} aria-hidden="true" />
-                <span>{s.name}</span>
-              </button>
-            ))}
-          </div>
-        </Section>
-      </div>
-    </aside>
+        </div>
+      </Section>
+
+      <Section title="Scène">
+        <div className="tiles" role="group" aria-label="Scène">
+          {SCENES.map((s) => (
+            <Tile
+              key={s.id}
+              name={SCENE_SHORT[s.id] ?? s.name}
+              tall
+              pressed={style.scene === s.id}
+              title={s.title}
+              data={{ 'data-scene': s.id }}
+              onClick={() => p.onScene(s.id)}
+              swatch={<canvas ref={(el) => { thumbs.current[s.id] = el; }} width={228} height={144} />}
+            />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Images" edge action={<SectionAction label="Ajouter des captures" onClick={p.onAddImage} testId="add-image" />}>
+        <ol className="list" aria-label="Images">
+          {p.images.map((it) => (
+            <ListRow
+              key={it.key}
+              testId="image-row"
+              swatch={<Thumb src={it.src} />}
+              name={it.name}
+              selected={it.key === p.selectedImage}
+              selectLabel={`Utiliser ${it.name}`}
+              onSelect={() => p.onSelectImage(it.key)}
+              actions={
+                <button type="button" className="list-row-action" aria-label={`Retirer ${it.name}`} data-tip="Retirer" onClick={() => p.onRemoveImage(it.key)}>
+                  <Icon.close />
+                </button>
+              }
+            />
+          ))}
+        </ol>
+        <p className="list-hint">
+          Glisse ta capture ou <kbd>⌘V</kbd>
+        </p>
+      </Section>
+    </Panel>
   );
 }

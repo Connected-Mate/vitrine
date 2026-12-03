@@ -1,14 +1,21 @@
 import { useState } from 'react';
 import { captionStatus } from '../core/caption';
+import { FORMATS, sizeLabel } from '../core/formats';
 import { backgroundOf } from '../render/backgrounds';
 import { type ExportType, type FrameKind, type Style, type TextPos } from '../core/state';
-import { Icon, Section, Segmented, SliderRow, Switch, TextRow } from './controls';
+import { LOOP_SECONDS } from '../scenes/util';
+import { ActionButton, ChoiceRow, ColorField, Icon, Panel, Section, SectionAction, SliderRow, TextRow, ToggleCard } from './controls';
+import { RatioSwatch, shortName } from './LeftPanel';
 
 export type BusyKind = null | 'one' | 'zip' | 'copy';
 
 interface RightProps {
   style: Style;
   onStyle: (patch: Partial<Style>) => void;
+  linked: boolean;
+  onLinked: (v: boolean) => void;
+  speed: number;
+  onSpeed: (v: number) => void;
   caption: string;
   onCaption: (v: string) => void;
   exportType: ExportType;
@@ -16,15 +23,14 @@ interface RightProps {
   compensate: boolean;
   onCompensate: (v: boolean) => void;
   showCompensate: boolean;
-  hasImage: boolean;
-  selectedCount: number;
-  activeName: string;
+  selected: string[];
+  onToggleFormat: (id: string) => void;
   activeIsSplit: boolean;
   busy: BusyKind;
   onExportOne: () => void;
   onExportZip: () => void;
-  onCopyImage: () => void;
   onCopyCaption: () => Promise<boolean>;
+  onCollapse: () => void;
 }
 
 const FRAMES: { value: FrameKind; label: string; title: string }[] = [
@@ -41,12 +47,14 @@ const TEXT_POS: { value: TextPos; label: string }[] = [
   { value: 'bottom', label: 'Bas' },
 ];
 
+const gradient = (colors: string[]) => `linear-gradient(90deg, ${colors.join(', ')})`;
+
 function Counter({ text, network, label }: { text: string; network: 'x' | 'linkedin'; label: string }) {
   const st = captionStatus(text, network);
   const pct = Math.min(1, st.count / st.limit);
   return (
     <span className={`counter${st.over ? ' is-over' : ''}`} data-testid={`count-${network}`} aria-label={`${label} : ${st.count} caractères sur ${st.limit}${st.over ? ', trop long' : ''}`}>
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="6.5" className="counter-track" />
         <circle cx="8" cy="8" r="6.5" className="counter-fill" style={{ strokeDasharray: `${pct * 40.84} 40.84` }} />
       </svg>
@@ -61,92 +69,104 @@ function Counter({ text, network, label }: { text: string; network: 'x' | 'linke
 export function RightPanel(p: RightProps) {
   const { style, onStyle } = p;
   const bg = backgroundOf(style);
-  const currentPalette = bg.palettes.some((x) => x.name === style.palette) ? style.palette : bg.palettes[0]?.name;
+  const pal = bg.palettes.find((x) => x.name === style.palette) ?? bg.palettes[0];
   const [copied, setCopied] = useState(false);
-  const exportLabel = p.activeIsSplit ? `Exporter ${p.activeName} (ZIP)` : `Exporter ${p.exportType.toUpperCase()}`;
+  const [allFormats, setAllFormats] = useState(false);
+  const ext = p.exportType.toUpperCase();
+  const exportLabel = p.activeIsSplit ? `Exporter ${ext} (ZIP)` : `Exporter ${ext}`;
+  const duration = LOOP_SECONDS * (100 / p.speed);
+  const listed = allFormats ? FORMATS : FORMATS.filter((f) => p.selected.includes(f.id));
 
   return (
-    <aside className="panel panel-right" aria-label="Style et export">
-      <header className="panel-head">
-        <h1 className="panel-title">Style</h1>
-      </header>
-      <div className="panel-scroll">
-        <Section title="Inclinaison">
-          <SliderRow label="Axe X" value={style.rotX} min={-60} max={60} unit="°" centered reset={0} onChange={(v) => onStyle({ rotX: v })} />
-          <SliderRow label="Axe Y" value={style.rotY} min={-60} max={60} unit="°" centered reset={0} onChange={(v) => onStyle({ rotY: v })} />
-          <SliderRow label="Axe Z" value={style.rotZ} min={-45} max={45} unit="°" centered reset={0} onChange={(v) => onStyle({ rotZ: v })} />
-        </Section>
+    <Panel side="right" title="Style" label="Style et export" onCollapse={p.onCollapse}>
+      <Section title="Fond">
+        <ColorField
+          label={`Palette du fond ${bg.name}`}
+          swatch={gradient(pal?.colors ?? bg.defaultPalette)}
+          name={pal?.name ?? bg.name}
+          value={pal?.name ?? ''}
+          options={bg.palettes.map((x) => ({ name: x.name, swatch: gradient(x.colors) }))}
+          onPick={(name) => onStyle({ palette: name })}
+          percent={style.intensity}
+          onPercent={(v) => onStyle({ intensity: v })}
+        />
+      </Section>
 
-        <Section title="Cadrage">
+      <Section title="Position">
+        <div className="fields">
+          <SliderRow label="Position verticale" value={style.posY} min={-60} max={60} unit="%" reset={0} onChange={(v) => onStyle({ posY: v })} />
+          <SliderRow label="Position horizontale" value={style.posX} min={-60} max={60} unit="%" reset={0} onChange={(v) => onStyle({ posX: v })} />
+        </div>
+      </Section>
+
+      <ToggleCard
+        label="Lier les formats"
+        description={p.linked ? 'Le même style pour tous les formats.' : 'Chaque format garde son propre style.'}
+        checked={p.linked}
+        onChange={p.onLinked}
+        testId="link-formats"
+      />
+
+      <Section title="Forme">
+        <div className="fields">
+          <SliderRow label="Axe X" value={style.rotX} min={-60} max={60} unit="°" reset={0} onChange={(v) => onStyle({ rotX: v })} />
+          <SliderRow label="Axe Y" value={style.rotY} min={-60} max={60} unit="°" reset={0} onChange={(v) => onStyle({ rotY: v })} />
+          <SliderRow label="Axe Z" value={style.rotZ} min={-45} max={45} unit="°" reset={0} onChange={(v) => onStyle({ rotZ: v })} />
           <SliderRow label="Zoom" value={style.zoom} min={40} max={260} unit="%" reset={100} onChange={(v) => onStyle({ zoom: v })} />
-          <Segmented
-            label="Recadrage"
+          <SliderRow label="Arrondi" value={style.radius} min={0} max={60} unit="px" reset={16} disabled={style.frame === 'iphone'} onChange={(v) => onStyle({ radius: v })} />
+          <ChoiceRow
+            label="Cadrage"
             value={style.fit}
             options={[
               { value: 'fit', label: 'Entière', title: 'La capture entière, avec de la marge' },
-              { value: 'fill', label: 'Plein cadre', title: 'La capture remplit le visuel, quitte à être coupée' },
+              { value: 'fill', label: 'Plein', title: 'La capture remplit le visuel, quitte à être coupée' },
             ]}
             onChange={(v) => onStyle({ fit: v })}
           />
-          <SliderRow label="Position X" value={style.posX} min={-60} max={60} unit="%" centered reset={0} onChange={(v) => onStyle({ posX: v })} />
-          <SliderRow label="Position Y" value={style.posY} min={-60} max={60} unit="%" centered reset={0} onChange={(v) => onStyle({ posY: v })} />
-        </Section>
+          <ChoiceRow label="Cadre" value={style.frame} options={FRAMES} onChange={(v) => onStyle({ frame: v })} />
+        </div>
+      </Section>
 
-        <Section title="Capture">
+      <Section title="Finition">
+        <div className="fields">
           <SliderRow label="Ombre" value={style.shadow} min={0} max={100} unit="%" reset={60} onChange={(v) => onStyle({ shadow: v })} />
-          <SliderRow label="Arrondi" value={style.radius} min={0} max={60} unit="px" reset={16} disabled={style.frame === 'iphone'} onChange={(v) => onStyle({ radius: v })} />
-          <div className="row-label-line">Cadre</div>
-          <Segmented label="Cadre" value={style.frame} options={FRAMES} onChange={(v) => onStyle({ frame: v })} className="seg-4" />
-        </Section>
-
-        <Section title="Fond" aside={<span className="section-note">{bg.name}</span>}>
-          <div className="palettes" role="radiogroup" aria-label="Palette du fond">
-            {bg.palettes.map((pal) => (
-              <button
-                key={pal.name}
-                type="button"
-                role="radio"
-                aria-checked={currentPalette === pal.name}
-                className={`palette${currentPalette === pal.name ? ' is-on' : ''}`}
-                onClick={() => onStyle({ palette: pal.name })}
-                data-palette={pal.name}
-              >
-                <i style={{ background: `linear-gradient(90deg, ${pal.colors.join(', ')})` }} aria-hidden="true" />
-                <span>{pal.name}</span>
-              </button>
-            ))}
-          </div>
-          <SliderRow label="Intensité" value={style.intensity} min={0} max={100} unit="%" reset={60} onChange={(v) => onStyle({ intensity: v })} />
           <SliderRow label="Grain" value={style.grain} min={0} max={100} unit="%" reset={10} onChange={(v) => onStyle({ grain: v })} />
-        </Section>
+        </div>
+      </Section>
 
-        <Section title="Texte" aside={<Switch label="Afficher le texte" checked={style.textOn} onChange={(v) => onStyle({ textOn: v })} compact />}>
-          {style.textOn && (
-            <>
-              <TextRow label="Titre" value={style.headline} maxLength={120} placeholder="Ton titre" onChange={(v) => onStyle({ headline: v })} />
-              <TextRow label="Sous-titre" value={style.subline} maxLength={200} placeholder="Une phrase" onChange={(v) => onStyle({ subline: v })} />
-              <Segmented label="Position du texte" value={style.textPos} options={TEXT_POS} onChange={(v) => onStyle({ textPos: v })} className="seg-4" />
-            </>
-          )}
-        </Section>
-
-        <Section title="Légende du post">
-          <textarea
-            className="caption"
-            value={p.caption}
-            rows={4}
-            placeholder="Le texte qui accompagne ton image…"
-            aria-label="Légende du post"
-            onChange={(e) => p.onCaption(e.target.value)}
-            data-testid="caption"
+      <Section title="Animation">
+        <div className="fields">
+          <SliderRow
+            label="Durée de la boucle"
+            value={duration}
+            min={LOOP_SECONDS / 3}
+            max={LOOP_SECONDS * 4}
+            step={0.5}
+            reset={LOOP_SECONDS}
+            format={(v) => `${v.toFixed(1).replace('.', ',')} s`}
+            onChange={(v) => p.onSpeed(Math.round((LOOP_SECONDS / v) * 100))}
           />
+        </div>
+      </Section>
+
+      <ToggleCard label="Texte sur l’image" description="Un titre et une phrase à côté de la capture." checked={style.textOn} onChange={(v) => onStyle({ textOn: v })} testId="text-on" />
+      {style.textOn && (
+        <div className="fields fields-loose">
+          <TextRow label="Titre" value={style.headline} maxLength={120} placeholder="Ton titre" onChange={(v) => onStyle({ headline: v })} />
+          <TextRow label="Sous-titre" value={style.subline} maxLength={200} placeholder="Une phrase" onChange={(v) => onStyle({ subline: v })} />
+          <ChoiceRow label="Place" value={style.textPos} options={TEXT_POS} onChange={(v) => onStyle({ textPos: v })} />
+        </div>
+      )}
+
+      <Section title="Légende du post">
+        <div className="fields">
+          <textarea className="caption" value={p.caption} rows={4} placeholder="Le texte qui accompagne ton image…" aria-label="Légende du post" onChange={(e) => p.onCaption(e.target.value)} data-testid="caption" />
           <div className="counters">
             <Counter text={p.caption} network="x" label="X" />
             <Counter text={p.caption} network="linkedin" label="LinkedIn" />
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost"
+          <ActionButton
+            icon={copied ? <Icon.check /> : <Icon.text />}
             disabled={!p.caption.trim()}
             onClick={async () => {
               if (await p.onCopyCaption()) {
@@ -155,14 +175,40 @@ export function RightPanel(p: RightProps) {
               }
             }}
           >
-            {copied ? <Icon.check /> : <Icon.copy />}
             {copied ? 'Texte copié' : 'Copier le texte'}
-          </button>
-        </Section>
+          </ActionButton>
+        </div>
+      </Section>
 
-        <Section title="Export">
-          <Segmented
-            label="Type de fichier"
+      <Section
+        title="Export"
+        edge
+        action={<SectionAction label={allFormats ? 'Ne montrer que les formats choisis' : 'Ajouter des formats à l’export'} pressed={allFormats} onClick={() => setAllFormats((v) => !v)} testId="export-add" />}
+      >
+        <ol className="list" aria-label="Formats exportés ensemble">
+          {listed.map((f) => {
+            const on = p.selected.includes(f.id);
+            return (
+              <li key={f.id} className="list-row check-row" data-selected={false}>
+                <label className="list-row-select">
+                  <input type="checkbox" checked={on} onChange={() => p.onToggleFormat(f.id)} aria-label={`Inclure ${shortName(f)} dans l’export groupé`} data-format-check={f.id} />
+                  <span className="check-box" aria-hidden="true">
+                    {on && <Icon.check />}
+                  </span>
+                  <span className="list-row-name">{shortName(f)}</span>
+                  <span className="list-row-meta">{sizeLabel(f)}</span>
+                </label>
+                <span className="check-ratio" aria-hidden="true">
+                  <RatioSwatch f={f} fill="rgba(13,13,13,.55)" />
+                </span>
+              </li>
+            );
+          })}
+          {listed.length === 0 && <li className="list-hint">Aucun format : touche + pour en ajouter.</li>}
+        </ol>
+        <div className="fields export-fields">
+          <ChoiceRow
+            label="Fichier"
             value={p.exportType}
             options={[
               { value: 'png', label: 'PNG', title: 'Net, sans perte' },
@@ -170,34 +216,19 @@ export function RightPanel(p: RightProps) {
             ]}
             onChange={p.onExportType}
           />
-          {p.showCompensate && (
-            <Switch label="Compenser l’écart de X" hint="Le visuel reste continu entre les images" checked={p.compensate} onChange={p.onCompensate} />
-          )}
-          <div className="export-actions">
-            <button type="button" className="btn btn-primary" disabled={!p.hasImage || !!p.busy} aria-busy={p.busy === 'one'} onClick={p.onExportOne} data-testid="export-one">
-              <Icon.download />
-              {p.busy === 'one' ? 'Export…' : exportLabel}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!p.hasImage || !!p.busy || p.selectedCount === 0}
-              aria-busy={p.busy === 'zip'}
-              onClick={p.onExportZip}
-              data-testid="export-zip"
-            >
-              <Icon.archive />
-              {p.busy === 'zip' ? 'Préparation…' : `Tout exporter (ZIP) · ${p.selectedCount}`}
-            </button>
-            <button type="button" className="btn btn-ghost" disabled={!p.hasImage || !!p.busy} aria-busy={p.busy === 'copy'} onClick={p.onCopyImage} data-testid="copy-image">
-              <Icon.image />
-              Copier l’image
-            </button>
-          </div>
-          {!p.hasImage && <p className="hint">Ajoute une capture pour exporter.</p>}
-          {p.hasImage && p.selectedCount === 0 && <p className="hint">Coche au moins un format à gauche pour l’export groupé.</p>}
-        </Section>
-      </div>
-    </aside>
+        </div>
+      </Section>
+      {p.showCompensate && <ToggleCard label="Compenser l’écart de X" description="Le visuel reste continu d’une image à l’autre." checked={p.compensate} onChange={p.onCompensate} />}
+
+      <section className="code-section" aria-label="Exporter">
+        <h2>Exporter</h2>
+        <ActionButton icon={<Icon.download />} shortcut="⌘⇧E" onClick={p.onExportOne} disabled={!!p.busy} busy={p.busy === 'one'} testId="export-one">
+          {p.busy === 'one' ? 'Export…' : exportLabel}
+        </ActionButton>
+        <ActionButton icon={<Icon.archive />} shortcut="⌘⇧S" onClick={p.onExportZip} disabled={!!p.busy || p.selected.length === 0} busy={p.busy === 'zip'} testId="export-zip">
+          {p.busy === 'zip' ? 'Préparation…' : `Tout exporter (ZIP) · ${p.selected.length}`}
+        </ActionButton>
+      </section>
+    </Panel>
   );
 }

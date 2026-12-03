@@ -27,20 +27,30 @@ async function fresh(page: Page) {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.getByTestId('dropzone')).toBeVisible();
+  await expect(page.getByTestId('stage-canvas')).toBeVisible();
 }
 
+/** The sample is already there on first load: nothing to click. */
 async function loadSample(page: Page) {
-  await page.getByTestId('try-sample').click();
-  await expect(page.getByTestId('dropzone')).toBeHidden();
+  await expect(page.getByTestId('image-row')).toHaveCount(1);
+  await expect(page.getByTestId('image-row')).toContainText('Exemple');
 }
 
-test('empty state invites to drop, paste or try a sample', async ({ page }) => {
+test('first load shows a finished example: sample, scene Inclinée, X 16:9', async ({ page }) => {
   await fresh(page);
-  await expect(page.getByText('Dépose ta capture, ou colle-la avec')).toBeVisible();
-  await expect(page.getByTestId('export-one')).toBeDisabled();
   await loadSample(page);
+  await expect(page.locator('[data-scene="inclinee"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-format="x-single"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Glisse ta capture ou')).toBeVisible();
   await expect(page.getByTestId('export-one')).toBeEnabled();
+  // the stage really draws something (not a blank canvas)
+  const varied = await page.getByTestId('stage-canvas').evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set<number>();
+    for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+    return seen.size;
+  });
+  expect(varied).toBeGreaterThan(20);
 });
 
 test('every format exports at its exact pixel size', async ({ page }) => {
@@ -81,7 +91,8 @@ test('split images line up: tile 2 starts where the hidden seam ends', async ({ 
 test('ZIP export holds every selected format in post order, with the caption', async ({ page }) => {
   await fresh(page);
   await loadSample(page);
-  // keep only x-split-3 and open-graph selected
+  // show every format, then keep only x-split-3 and open-graph selected
+  await page.getByTestId('export-add').click();
   for (const box of await page.locator('[data-format-check]').all()) if (await box.isChecked()) await box.uncheck({ force: true });
   await page.locator('[data-format-check="x-split-3"]').check({ force: true });
   await page.locator('[data-format-check="open-graph"]').check({ force: true });
@@ -119,7 +130,8 @@ test('a non-image file shows a French error and keeps the app usable', async ({ 
   await fresh(page);
   await page.getByTestId('file-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('bonjour') });
   await expect(page.getByTestId('toast-error')).toContainText('« notes.txt » n’est pas une image');
-  await expect(page.getByTestId('dropzone')).toBeVisible();
+  await loadSample(page);
+  await expect(page.getByTestId('export-one')).toBeEnabled();
 });
 
 test('file picker: huge, tiny and transparent images', async ({ page }) => {
@@ -169,7 +181,8 @@ test('feed preview renders for X (dark/light) and LinkedIn', async ({ page }) =>
   await fresh(page);
   await loadSample(page);
   await page.getByTestId('caption').fill('Un texte de post.');
-  await page.getByRole('radio', { name: 'Aperçu dans le fil' }).check({ force: true });
+  await page.getByTestId('view-feed').click();
+  await expect(page.getByTestId('view-feed')).toHaveAttribute('aria-pressed', 'true');
   const view = page.getByTestId('feed-view');
   await expect(view).toBeVisible();
   const img = view.locator('img').first();
@@ -199,7 +212,6 @@ test('settings survive a reload', async ({ page }) => {
 test('keyboard: formats and scenes are reachable and labelled', async ({ page }) => {
   await fresh(page);
   await page.locator('[data-format="x-single"]').focus();
-  await page.keyboard.press('Tab'); // its checkbox
   await page.keyboard.press('Tab'); // next format
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-format="x-portrait"]')).toHaveAttribute('aria-pressed', 'true');
@@ -221,3 +233,74 @@ for (const width of [1100, 1000]) {
     await expect(page.getByTestId('stage-canvas')).toBeVisible();
   });
 }
+
+test('images: add several, pick one, remove them; the example comes back', async ({ page }) => {
+  await fresh(page);
+  await page.getByTestId('file-input').setInputFiles([
+    { name: 'accueil.png', mimeType: 'image/png', buffer: makePng(1200, 800) },
+    { name: 'reglages.png', mimeType: 'image/png', buffer: makePng(1000, 700) },
+  ]);
+  const rows = page.getByTestId('image-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.center-foot')).toContainText('reglages.png');
+  await page.getByRole('button', { name: 'Utiliser accueil.png' }).click();
+  await expect(page.locator('.center-foot')).toContainText('accueil.png');
+  await page.getByRole('button', { name: 'Retirer accueil.png' }).click({ force: true });
+  await page.getByRole('button', { name: 'Retirer reglages.png' }).click({ force: true });
+  await loadSample(page);
+});
+
+test('dropping on the canvas replaces the selected image; a pasted image is named Capture 01', async ({ page }) => {
+  await fresh(page);
+  const b64 = makePng(900, 600).toString('base64');
+  await page.evaluate(async (b) => {
+    const bin = Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bin], 'image.png', { type: 'image/png' }));
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+  }, b64);
+  await expect(page.getByTestId('image-row')).toHaveCount(1);
+  await expect(page.getByTestId('image-row')).toContainText('Capture 01');
+});
+
+test('unlinked formats keep their own style; linked share one', async ({ page }) => {
+  await fresh(page);
+  const zoom = page.getByRole('slider', { name: 'Zoom' });
+  await page.getByTestId('link-formats').click();
+  await expect(page.getByTestId('link-formats')).toHaveAttribute('aria-checked', 'false');
+  await page.getByLabel('Zoom : valeur').fill('80');
+  await page.getByLabel('Zoom : valeur').press('Enter');
+  await expect(zoom).toHaveValue('80');
+  await page.locator('[data-format="open-graph"]').click();
+  await expect(zoom).toHaveValue('150');
+  await page.locator('[data-format="x-single"]').click();
+  await expect(zoom).toHaveValue('80');
+  await page.getByTestId('link-formats').click();
+  await page.locator('[data-format="open-graph"]').click();
+  await expect(zoom).toHaveValue('80');
+});
+
+test('move mode: dragging the visual moves the capture', async ({ page }) => {
+  await fresh(page);
+  await page.getByTestId('mode-move').click();
+  await expect(page.getByTestId('mode-move')).toHaveAttribute('aria-checked', 'true');
+  const before = await page.getByRole('slider', { name: 'Position horizontale' }).inputValue();
+  const box = (await page.getByTestId('stage-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const after = await page.getByRole('slider', { name: 'Position horizontale' }).inputValue();
+  expect(Number(after)).toBeGreaterThan(Number(before) + 5);
+});
+
+test('shortcut ⌘⇧E exports, and panels fold and come back', async ({ page }) => {
+  await fresh(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Meta+Shift+E')]);
+  expect(dl.suggestedFilename()).toBe('x-single.png');
+  await page.getByRole('button', { name: 'Masquer le panneau Style' }).click();
+  await expect(page.getByTestId('export-one')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Afficher le panneau Style' }).click();
+  await expect(page.getByTestId('export-one')).toBeVisible();
+});

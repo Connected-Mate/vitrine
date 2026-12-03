@@ -20,12 +20,16 @@ interface StageProps {
   playing: boolean;
   fontEpoch: number;
   label: string;
-  /** Extra space kept free around the visual, in CSS pixels. */
-  inset?: number;
+  /** Extra space kept free around the visual, in CSS pixels: top, right, bottom, left. */
+  inset?: [number, number, number, number];
+  /** Background animation speed, in % of normal. */
+  speed?: number;
+  /** When set, dragging on the visual moves the capture (delta in % of the visual size). */
+  onDrag?: (dxPct: number, dyPct: number) => void;
 }
 
 /** Live preview: the same renderer as the export, at the size of the screen. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = 32 }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, onDrag }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -41,11 +45,16 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   }, []);
 
   // displayed size of the whole visual, ratio kept
-  const availW = Math.max(40, box.w - inset * 2);
-  const availH = Math.max(40, box.h - inset * 2);
+  const [it, ir, ib, il] = inset;
+  const availW = Math.max(40, box.w - il - ir);
+  const availH = Math.max(40, box.h - it - ib);
   const s = Math.min(availW / comp.W, availH / comp.H);
   const dispW = Math.max(1, Math.floor(comp.W * s));
   const dispH = Math.max(1, Math.floor(comp.H * s));
+
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const drag = useRef<{ x: number; y: number } | null>(null);
 
   const latest = useRef({ style, src, comp });
   latest.current = { style, src, comp };
@@ -57,23 +66,41 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
     cv.width = Math.round(dispW * dpr);
     cv.height = Math.round(dispH * dpr);
     let raf = 0;
-    let start = performance.now() / 1000 - clock.current.t;
+    let last = performance.now() / 1000;
     const animate = playing && isAnimated(style.bg);
     const frame = () => {
-      if (animate) clock.current.t = performance.now() / 1000 - start;
+      const now = performance.now() / 1000;
+      if (animate) clock.current.t += (now - last) * (speedRef.current / 100);
+      last = now;
       const l = latest.current;
       renderer.render(cv, l.style, l.src, clock.current.t, renderOptsFor(l.comp));
       if (animate) raf = requestAnimationFrame(frame);
     };
-    start = performance.now() / 1000 - clock.current.t;
     frame();
     return () => cancelAnimationFrame(raf);
   }, [renderer, clock, playing, style, src, comp, dispW, dispH, box.w, fontEpoch]);
 
   const n = comp.tiles.length;
   return (
-    <div className="stage" ref={wrap}>
-      <div className="stage-frame" style={{ width: dispW, height: dispH }}>
+    <div className="stage" ref={wrap} style={{ padding: `${it}px ${ir}px ${ib}px ${il}px` }}>
+      <div
+        className={`stage-frame${onDrag ? ' is-draggable' : ''}`}
+        style={{ width: dispW, height: dispH }}
+        onPointerDown={(e) => {
+          if (!onDrag) return;
+          drag.current = { x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!onDrag || !drag.current) return;
+          const dx = e.clientX - drag.current.x;
+          const dy = e.clientY - drag.current.y;
+          drag.current = { x: e.clientX, y: e.clientY };
+          onDrag((dx / dispW) * 100, (dy / dispH) * 100);
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      >
         <canvas ref={canvas} className="stage-canvas" style={{ width: dispW, height: dispH }} role="img" aria-label={label} data-testid="stage-canvas" />
         {n > 1 &&
           comp.tiles.slice(0, -1).map((t, i) => (

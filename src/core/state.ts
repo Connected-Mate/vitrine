@@ -128,6 +128,12 @@ export interface Persisted {
   exportType: ExportType;
   compensate: boolean;
   animate: boolean;
+  /** One style for every format (true), or one style per format (false). */
+  linked: boolean;
+  /** Per-format styles, used only when `linked` is false. */
+  perFormat: Record<string, Style>;
+  /** Background animation speed, in % of normal. */
+  speed: number;
 }
 
 export const DEFAULT_PERSISTED: Persisted = {
@@ -140,6 +146,9 @@ export const DEFAULT_PERSISTED: Persisted = {
   exportType: 'png',
   compensate: true,
   animate: true,
+  linked: true,
+  perFormat: {},
+  speed: 100,
 };
 
 const KEY = 'vitrine:v2';
@@ -152,15 +161,11 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T)
   return allowed.includes(v as T) ? (v as T) : fallback;
 }
 
-/** Rebuild a safe state from whatever was stored: unknown or broken values fall back to defaults. */
-export function sanitize(raw: unknown): Persisted {
-  const d = DEFAULT_PERSISTED;
-  if (!raw || typeof raw !== 'object') return d;
-  const r = raw as Record<string, unknown>;
-  const s = (r.style && typeof r.style === 'object' ? r.style : {}) as Record<string, unknown>;
-  const ds = DEFAULT_STYLE;
+function sanitizeStyle(raw: unknown): Style {
   const str = (v: unknown, fb: string, max: number) => (typeof v === 'string' ? v.slice(0, max) : fb);
-  const style: Style = {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const ds = DEFAULT_STYLE;
+  return {
     scene: typeof s.scene === 'string' && SCENE_BY_ID[s.scene] ? s.scene : ds.scene,
     rotX: clampNum(s.rotX, -60, 60, ds.rotX),
     rotY: clampNum(s.rotY, -60, 60, ds.rotY),
@@ -182,8 +187,21 @@ export function sanitize(raw: unknown): Persisted {
     badge: str(s.badge, ds.badge, 60),
     textPos: oneOf(s.textPos, ['auto', 'left', 'top', 'bottom'] as const, ds.textPos),
   };
+}
+
+/** Rebuild a safe state from whatever was stored: unknown or broken values fall back to defaults. */
+export function sanitize(raw: unknown): Persisted {
+  const d = DEFAULT_PERSISTED;
+  if (!raw || typeof raw !== 'object') return d;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, fb: string, max: number) => (typeof v === 'string' ? v.slice(0, max) : fb);
+  const style = sanitizeStyle(r.style);
   const selected = Array.isArray(r.selected) ? r.selected.filter((id): id is string => typeof id === 'string' && !!FORMAT_BY_ID[id]) : [];
   const active = typeof r.active === 'string' && FORMAT_BY_ID[r.active] ? r.active : d.active;
+  const perFormat: Record<string, Style> = {};
+  if (r.perFormat && typeof r.perFormat === 'object') {
+    for (const [id, st] of Object.entries(r.perFormat as Record<string, unknown>)) if (FORMAT_BY_ID[id]) perFormat[id] = sanitizeStyle(st);
+  }
   return {
     style,
     caption: str(r.caption, '', 20000),
@@ -194,7 +212,33 @@ export function sanitize(raw: unknown): Persisted {
     exportType: oneOf(r.exportType, ['png', 'jpg'] as const, d.exportType),
     compensate: typeof r.compensate === 'boolean' ? r.compensate : d.compensate,
     animate: typeof r.animate === 'boolean' ? r.animate : d.animate,
+    linked: typeof r.linked === 'boolean' ? r.linked : d.linked,
+    perFormat,
+    speed: clampNum(r.speed, 25, 300, d.speed),
   };
+}
+
+/** The style used for one format: the shared one, or that format's own when styles are not linked. */
+export function styleFor(p: Persisted, formatId: string): Style {
+  return p.linked ? p.style : (p.perFormat[formatId] ?? p.style);
+}
+
+/** Change the style of the active format (or of every format when linked). */
+export function patchStyle(p: Persisted, patch: Partial<Style> | ((s: Style) => Style)): Persisted {
+  const cur = styleFor(p, p.active);
+  const next = typeof patch === 'function' ? patch(cur) : { ...cur, ...patch };
+  if (p.linked) return { ...p, style: next };
+  return { ...p, perFormat: { ...p.perFormat, [p.active]: next } };
+}
+
+/**
+ * Link or unlink styles. Unlinking gives every format a copy of the shared style;
+ * linking again makes the active format's style the shared one.
+ */
+export function setLinked(p: Persisted, linked: boolean): Persisted {
+  if (linked === p.linked) return p;
+  if (linked) return { ...p, linked: true, style: styleFor(p, p.active), perFormat: {} };
+  return { ...p, linked: false, perFormat: {} };
 }
 
 export function loadPersisted(): { state: Persisted; firstUse: boolean } {
