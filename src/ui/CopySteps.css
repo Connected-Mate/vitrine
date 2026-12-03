@@ -1,0 +1,141 @@
+/* ───────── split posts: copy the images one by one, as steps ───────── */
+
+.slide-strip.has-steps {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
+  padding: 8px 6px 6px 12px;
+}
+.copy-steps {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: center;
+  min-height: 28px;
+}
+.copy-steps-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.copy-step-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.copy-step-arrow {
+  color: var(--muted);
+  font: 500 12px/1 Geist, sans-serif;
+}
+.copy-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--subtle);
+  box-shadow: var(--ring);
+  color: var(--text-2);
+  font: 600 12px/28px Geist, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.copy-step:hover {
+  background: var(--selected);
+  color: var(--fg);
+}
+.copy-step:active {
+  transform: scale(0.97);
+}
+.copy-step:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.copy-step:disabled {
+  cursor: progress;
+}
+.copy-step-num {
+  font-size: 14px;
+  line-height: 1;
+}
+.copy-step.is-next {
+  background: var(--fg);
+  color: #fff;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+.copy-step.is-next:hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+.copy-step.is-done {
+  background: oklch(0.95 0.05 150);
+  color: oklch(0.42 0.12 150);
+  box-shadow: inset 0 0 0 1px oklch(0.85 0.08 150);
+}
+.copy-steps-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: oklch(0.95 0.05 150);
+  color: oklch(0.38 0.12 150);
+  font: 600 12.5px/28px Geist, sans-serif;
+  animation: copy-steps-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes copy-steps-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* thumbnails: copied ones get a check, the next one a ring */
+.slide-strip-num.is-done {
+  background: oklch(0.55 0.15 150);
+}
+
+/* the number on each image of the canvas: a check once copied */
+button.stage-num.is-copy.is-copied {
+  background: oklch(0.5 0.14 150 / 0.9);
+}
+
+.pill-count.is-done {
+  background: oklch(0.55 0.15 150);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-step,
+  .copy-steps-done {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* the copy steps sit at the bottom of the canvas: toasts go to the top, never over them */
+@media (min-width: 900px) {
+  .app[data-strip='true'] .toasts {
+    top: 22px;
+    bottom: auto;
+  }
+}

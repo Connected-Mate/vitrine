@@ -162,7 +162,8 @@ test('split post: copy goes image 1, then 2 — exact exported pixels; badges, s
   await expect(copy).toHaveAttribute('aria-label', 'Copier l’image 2 sur 2');
 
   await copy.click();
-  await expect(page.getByTestId('toast-ok').filter({ hasText: 'Image 2 sur 2 copiée' })).toBeVisible();
+  // the last one: the steps say every image is copied
+  await expect(page.getByTestId('toast-ok').filter({ hasText: 'Toutes les images sont copiées' })).toBeVisible();
   const c2 = await clipboardPng(page);
   expect([c2.width, c2.height]).toEqual([tile.w, tile.h]);
   expect(Buffer.compare(c2.data, c1.data)).not.toBe(0);

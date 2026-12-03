@@ -125,7 +125,6 @@ export default function App() {
   const stageRenderer = useMemo(() => new Renderer(), []);
   const thumbRenderer = useMemo(() => new Renderer(), []);
   const exportRenderer = useMemo(() => new Renderer(), []);
-  const stripRenderer = useMemo(() => new Renderer(), []);
 
   useEffect(() => {
     const id = setTimeout(() => savePersisted(p), 200);
@@ -516,13 +515,39 @@ export default function App() {
     [toast],
   );
 
+  /**
+   * The active format's images come from ONE frozen render: every copy, drag-out
+   * and export of it uses the same moment of the animated background (the frame
+   * on screen when the first one is asked), so the slides of a split post line
+   * up. Any change of the visual makes a new one.
+   */
+  const slideVersion = useMemo(() => ({}), [format, style, src, p.compensate, p.exportScale, extraOpts, fontEpoch]);
+  const slideCache = useRef<{ v: object; t: number; files: Promise<(ExportedFile & { w: number; h: number })[]> } | null>(null);
+  const frozenSlides = useCallback(() => {
+    const c = slideCache.current;
+    if (c && c.v === slideVersion) return c;
+    const t = clock.current.t;
+    const entry = { v: slideVersion, t, files: renderSlidesPng(exportRenderer, format, style, src, t, p.compensate, p.exportScale, extraOpts) };
+    slideCache.current = entry;
+    entry.files.catch(() => {
+      if (slideCache.current === entry) slideCache.current = null;
+    });
+    return entry;
+  }, [slideVersion, exportRenderer, format, style, src, p.compensate, p.exportScale, extraOpts]);
+
   const renderFiles = useCallback(
     async (f: Format): Promise<ExportedFile[]> => {
       // let the button show its busy state before the heavy work
       await new Promise((r) => setTimeout(r, 16));
-      return renderFormat(exportRenderer, f, styleFor(p, f.id), src, clock.current.t, p.compensate, p.exportType, p.exportScale, extraOpts);
+      // the active format: the very images copied and dragged out (same frozen moment)
+      if (f.id === format.id) {
+        const frozen = frozenSlides();
+        if (p.exportType === 'png') return (await frozen.files).map(({ name, blob }) => ({ name, blob }));
+        return renderFormat(exportRenderer, f, styleFor(p, f.id), src, frozen.t, p.compensate, p.exportType, p.exportScale, extraOpts);
+      }
+      return renderFormat(exportRenderer, f, styleFor(p, f.id), src, frozenSlides().t, p.compensate, p.exportType, p.exportScale, extraOpts);
     },
-    [exportRenderer, src, p, extraOpts],
+    [exportRenderer, src, p, extraOpts, format.id, frozenSlides],
   );
 
   const exportOne = useCallback(
@@ -551,11 +576,19 @@ export default function App() {
     [guarded, renderFiles, p.selected, p.caption, toast],
   );
 
-  /** Split posts: the clipboard holds one image at a time, so copy goes image 1, 2, 3… in turn. */
+  /**
+   * Split posts: the clipboard holds one image at a time, so copy goes image 1, 2, 3… in turn,
+   * shown as steps (copied ✓, next one highlighted). Any change of the visual starts over.
+   */
   const [copyNext, setCopyNext] = useState(0);
+  const [copied, setCopied] = useState<boolean[]>([]);
   const slideCount = comp.tiles.length;
-  useEffect(() => setCopyNext(0), [p.active, slideCount]);
+  useEffect(() => {
+    setCopyNext(0);
+    setCopied([]);
+  }, [slideVersion]);
   const nextSlide = slideCount > 1 ? copyNext % slideCount : 0;
+  const allCopied = slideCount > 1 && Array.from({ length: slideCount }, (_, i) => !!copied[i]).every(Boolean);
 
   /** Copy one exported image (the next one of a split post by default): the same pixels as the downloaded PNG. */
   const copyImage = useCallback(
@@ -570,7 +603,7 @@ export default function App() {
         const big = scaleComposition(comp, p.exportScale);
         const tile = n > 1 ? big.tiles[i] : { w: big.W, h: big.H };
         // the write starts at once, inside the click (Safari needs that); the PNG follows as a promise
-        const blob = renderSlidesPng(exportRenderer, format, style, src, clock.current.t, p.compensate, p.exportScale, extraOpts).then((files) => files[i].blob);
+        const blob = frozenSlides().files.then((files) => files[i].blob);
         ownCopy.current = { w: tile.w, h: tile.h };
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -579,11 +612,16 @@ export default function App() {
           return;
         }
         if (n > 1) {
-          setCopyNext((i + 1) % n);
-          toast('ok', `Image ${i + 1} sur ${n} copiée — colle-la dans ton post, puis recopie la suivante.`, 5200);
+          const done = Array.from({ length: n }, (_, j) => j === i || !!copied[j]);
+          setCopied(done);
+          // next: the first one not copied yet after this one, else simply the following one
+          const after = Array.from({ length: n }, (_, j) => (i + 1 + j) % n).find((j) => !done[j]);
+          setCopyNext(after ?? (i + 1) % n);
+          if (done.every(Boolean)) toast('ok', 'Toutes les images sont copiées ✓ — colle-les dans l’ordre.', 5200);
+          else toast('ok', `Image ${i + 1} sur ${n} copiée — colle-la dans ton post, puis copie l’image ${(after ?? (i + 1) % n) + 1}.`, 5200);
         } else toast('ok', 'Image copiée : colle-la où tu veux.');
       }),
-    [guarded, src, comp, format, style, exportRenderer, toast, p.exportScale, p.compensate, extraOpts, nextSlide],
+    [guarded, comp, toast, p.exportScale, nextSlide, frozenSlides, copied],
   );
 
   // Split posts: each image exported on its own, as thumbnails to drag out of the page
@@ -598,7 +636,7 @@ export default function App() {
     let made: StripSlide[] = [];
     const id = setTimeout(async () => {
       try {
-        const files = await renderSlidesPng(stripRenderer, format, style, src, clock.current.t, p.compensate, p.exportScale, extraOpts);
+        const files = await frozenSlides().files;
         if (!alive) return;
         made = files.map((f) => ({ name: f.name, w: f.w, h: f.h, url: URL.createObjectURL(f.blob), file: new File([f.blob], f.name, { type: 'image/png' }) }));
         setStrip(made);
@@ -613,7 +651,7 @@ export default function App() {
       const old = made;
       if (old.length) setTimeout(() => old.forEach((sl) => URL.revokeObjectURL(sl.url)), 4000);
     };
-  }, [showStrip, stripRenderer, format, style, src, p.compensate, p.exportScale, extraOpts, fontEpoch]);
+  }, [showStrip, frozenSlides]);
 
   const copyCaption = useCallback(async () => {
     try {
@@ -679,7 +717,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`app${dragging ? ' is-dragging' : ''}`} data-left={leftOpen} data-right={rightOpen}>
+    <div className={`app${dragging ? ' is-dragging' : ''}`} data-left={leftOpen} data-right={rightOpen} data-strip={showStrip}>
       {leftOpen && (
         <LeftPanel
           active={p.active}
@@ -712,7 +750,7 @@ export default function App() {
         className="canvas"
         aria-label="Aperçu"
         // narrow screens: the canvas is as tall as the visual needs (see Canvas.css)
-        style={{ '--visual-ratio': comp.H / comp.W, '--canvas-extra': showStrip ? '92px' : '0px' } as CSSProperties}
+        style={{ '--visual-ratio': comp.H / comp.W, '--canvas-extra': showStrip ? '126px' : '0px' } as CSSProperties}
       >
         <div className="canvas-toolbar">
           <div className="toolbar-start">
@@ -798,7 +836,7 @@ export default function App() {
                 type="button"
                 className="pill-action"
                 aria-label={slideCount > 1 ? `Copier l’image ${nextSlide + 1} sur ${slideCount}` : 'Copier l’image'}
-                data-tip={slideCount > 1 ? `Copier l’image ${nextSlide + 1}` : 'Copier l’image'}
+                data-tip={slideCount > 1 ? (allCopied ? 'Toutes copiées ✓' : `Copier l’image ${nextSlide + 1}`) : 'Copier l’image'}
                 onClick={() => void copyImage()}
                 disabled={!!busy}
                 data-testid="copy-image"
@@ -806,8 +844,8 @@ export default function App() {
               >
                 <Icon.copy />
                 {slideCount > 1 && (
-                  <span className="pill-count" aria-hidden="true">
-                    {nextSlide + 1}
+                  <span className={`pill-count${allCopied ? ' is-done' : ''}`} aria-hidden="true">
+                    {allCopied ? '✓' : nextSlide + 1}
                   </span>
                 )}
               </button>
@@ -834,7 +872,7 @@ export default function App() {
               playing={p.animate}
               speed={p.speed}
               fontEpoch={fontEpoch}
-              inset={[74, 24, showStrip ? 144 : 52, 24]}
+              inset={[74, 24, showStrip ? 178 : 52, 24]}
               label={`Aperçu du visuel ${label}, ${sizeLabel(format)} pixels`}
               renderOpts={extraOpts}
               onStyle={setStyle}
@@ -844,6 +882,7 @@ export default function App() {
               onSlotClick={(index, at) => setSlotMenu({ index, at })}
               onSlotOrder={(o) => setSlotOrder((prev) => (prev.join() === o.join() ? prev : o))}
               onSlideCopy={slideCount > 1 ? (i) => void copyImage(i) : undefined}
+              copiedSlides={slideCount > 1 ? copied : undefined}
               overlay={(g) => (
                 <>
                   <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />
@@ -891,7 +930,7 @@ export default function App() {
             />
           )}
 
-          {showStrip && <SlideStrip slides={strip} network={NETWORK_LABEL[format.network]} onCopy={(i) => void copyImage(i)} />}
+          {showStrip && <SlideStrip slides={strip} network={NETWORK_LABEL[format.network]} onCopy={(i) => void copyImage(i)} copied={copied} next={nextSlide} busy={busy === 'copy'} />}
 
           {p.view === 'visual' && (
             <div className="center-foot">

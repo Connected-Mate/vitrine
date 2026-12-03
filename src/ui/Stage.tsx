@@ -57,6 +57,8 @@ interface StageProps {
   onSlotOrder?: (order: number[]) => void;
   /** Split formats: the number on each image also copies that image (0-based). */
   onSlideCopy?: (index: number) => void;
+  /** Split formats: images already copied (shown with a check). */
+  copiedSlides?: boolean[];
 }
 
 type Drag =
@@ -135,7 +137,7 @@ const fmtDeg = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder, onSlideCopy, copiedSlides }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -487,10 +489,11 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
               <button
                 key={`n${i}`}
                 type="button"
-                className="stage-num is-copy"
+                className={`stage-num is-copy${copiedSlides?.[i] ? ' is-copied' : ''}`}
                 style={{ left: t.x * k + 10, top: t.y * k + 10 }}
-                aria-label={`Copier l’image ${i + 1}`}
-                data-tip={`Copier l’image ${i + 1}`}
+                aria-label={copiedSlides?.[i] ? `Image ${i + 1} copiée — la recopier` : `Copier l’image ${i + 1}`}
+                data-tip={copiedSlides?.[i] ? `Image ${i + 1} copiée ✓` : `Copier l’image ${i + 1}`}
+                data-copied={copiedSlides?.[i] ? 'true' : undefined}
                 data-slide-copy={i}
                 data-testid={`slide-copy-${i + 1}`}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -501,10 +504,16 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
                 }}
               >
                 <span>{i + 1}</span>
-                <svg viewBox="0 0 20 20" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="7.25" y="7.25" width="9.5" height="9.5" rx="2.5" />
-                  <path d="M12.75 7.25v-1.5a2.5 2.5 0 0 0-2.5-2.5h-4.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 2.5 2.5h1.5" />
-                </svg>
+                {copiedSlides?.[i] ? (
+                  <svg viewBox="0 0 20 20" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 20 20" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="7.25" y="7.25" width="9.5" height="9.5" rx="2.5" />
+                    <path d="M12.75 7.25v-1.5a2.5 2.5 0 0 0-2.5-2.5h-4.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 2.5 2.5h1.5" />
+                  </svg>
+                )}
               </button>
             ) : (
               <span key={`n${i}`} className="stage-num" aria-hidden="true" style={{ left: t.x * k + 10, top: t.y * k + 10 }}>
