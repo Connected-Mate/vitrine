@@ -61,6 +61,7 @@ test('first load shows a finished example: sample, scene Fond d’écran, X 16:9
 });
 
 test('every format exports at its exact pixel size', async ({ page }) => {
+  test.setTimeout(300_000); // ~36 formats exported one by one
   await fresh(page);
   await loadSample(page);
   for (const f of FORMATS) {
