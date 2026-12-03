@@ -16,7 +16,7 @@ import { Stage, type Clock } from './ui/Stage';
 import { FeedView } from './ui/FeedView';
 import { SceneHandles } from './ui/SceneHandles';
 import { randomizeStyle } from './core/random';
-import { MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotsByImage } from './core/slots';
+import { MAX_SLOTS, pruneSlots, resolveSlots, setSlot, slotNumber, slotsByImage } from './core/slots';
 import { SlotMenu } from './ui/SlotMenu';
 import { Icon } from './ui/controls';
 import { AgentButton } from './agent/AgentButton';
@@ -76,7 +76,9 @@ export default function App() {
   const clock = useRef<Clock>({ t: 2.4, playing: p.animate });
   const proposedOnce = useRef(!firstUse);
   const placementRef = useRef<Placement | null>(null);
-  const [slotCount, setSlotCount] = useState(1);
+  /** Slot indices in reading order; their count is the number of slots of the visual. */
+  const [slotOrder, setSlotOrder] = useState<number[]>([0]);
+  const slotCount = slotOrder.length;
   const [slotMenu, setSlotMenu] = useState<{ index: number; at: { x: number; y: number } } | null>(null);
   const slotInput = useRef<HTMLInputElement>(null);
   const slotTarget = useRef(0);
@@ -511,7 +513,7 @@ export default function App() {
           onRemoveImage={removeImage}
           onAddImage={() => fileInput.current?.click()}
           onPasteImage={pasteFromClipboard}
-          slotOf={slotCount > 1 ? slotsByImage(slotKeys.slice(0, slotCount)) : undefined}
+          slotOf={slotCount > 1 ? slotsByImage(slotOrder.map((i) => slotKeys[i] ?? current.key)) : undefined}
           onRandom={() => setP((s) => patchStyle(s, (st) => randomizeStyle(st, tall)))}
           onCollapse={() => setLeftOpen(false)}
         />
@@ -606,7 +608,7 @@ export default function App() {
               placementRef={placementRef}
               onSlotFiles={(i, files) => void placeFiles(i, files)}
               onSlotClick={(index, at) => setSlotMenu({ index, at })}
-              onSlotCount={setSlotCount}
+              onSlotOrder={(o) => setSlotOrder((prev) => (prev.join() === o.join() ? prev : o))}
               overlay={(g) => (
                 <>
                   <SceneHandles {...g} style={style} src={src} onStyle={setStyle} opts={{ ...renderOptsFor(comp), ...extraOpts }} />
@@ -614,6 +616,7 @@ export default function App() {
                     <SlotMenu
                       index={slotMenu.index}
                       count={slotCount}
+                      number={slotNumber(slotOrder, slotMenu.index)}
                       at={slotMenu.at}
                       box={{ w: g.dispW, h: g.dispH }}
                       images={images}

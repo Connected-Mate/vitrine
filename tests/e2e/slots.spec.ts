@@ -59,10 +59,15 @@ async function dropOn(page: Page, x: number, y: number, name: string, rgb: [numb
 
 const reddish = (c: number[]) => c[0] > 150 && c[0] > c[2] + 60;
 
-test('Avant / Après: a file dropped on image 2 goes there; image 1 is untouched', async ({ page }) => {
+test('Avant / Après: numbered in reading order; a file dropped on Avant goes there only', async ({ page }) => {
   await fresh(page);
   await page.locator('[data-scene="avant-apres"]').click();
   await expect(page.getByTestId('stage-frame')).toHaveAttribute('data-slots', '2');
+  // left (Avant) reads "Image 1", right (Après) "Image 2"
+  const badges = page.locator('[data-slot-badge]');
+  const boxes = await Promise.all([0, 1].map(async (i) => ({ text: await badges.nth(i).textContent(), x: (await badges.nth(i).boundingBox())!.x })));
+  boxes.sort((a, b) => a.x - b.x);
+  expect(boxes.map((b) => b.text)).toEqual(['Image 1', 'Image 2']);
   const s1 = await slotCentre(page, 0);
   const s2 = await slotCentre(page, 1);
   const before1 = await colourAt(page, s1.x, s1.y);
@@ -73,8 +78,8 @@ test('Avant / Après: a file dropped on image 2 goes there; image 1 is untouched
   expect(await colourAt(page, s1.x, s1.y)).toEqual(before1);
   // the example stays image 1, the new file is listed as image 2
   await expect(page.getByTestId('image-row')).toHaveCount(2);
-  await expect(page.getByTestId('image-row').filter({ hasText: 'rouge.png' }).getByTestId('slot-badges')).toHaveText('2');
-  await expect(page.getByTestId('image-row').filter({ hasText: 'Exemple' }).getByTestId('slot-badges')).toHaveText('1');
+  await expect(page.getByTestId('image-row').filter({ hasText: 'rouge.png' }).getByTestId('slot-badges')).toHaveText('1');
+  await expect(page.getByTestId('image-row').filter({ hasText: 'Exemple' }).getByTestId('slot-badges')).toHaveText('2');
 });
 
 test('a click on a screenshot opens its menu; "Choisir un fichier" opens the file picker for that slot', async ({ page }) => {
@@ -84,7 +89,8 @@ test('a click on a screenshot opens its menu; "Choisir un fichier" opens the fil
   await page.mouse.click(s2.x, s2.y);
   const menu = page.getByTestId('slot-menu');
   await expect(menu).toBeVisible();
-  await expect(menu).toContainText('Image 2 sur 2');
+  // the left screenshot (Avant) is image 1 of 2
+  await expect(menu).toContainText('Image 1 sur 2');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('slot-pick-file').click()]);
   await chooser.setFiles({ name: 'choisie.png', mimeType: 'image/png', buffer: solid(900, 600, [230, 40, 40]) });
   await expect.poll(async () => reddish(await colourAt(page, s2.x, s2.y))).toBe(true);

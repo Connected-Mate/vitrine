@@ -75,3 +75,33 @@ export function slotAt(slots: readonly SlotShape[], x: number, y: number): numbe
   for (let i = slots.length - 1; i >= 0; i--) if (inPolygon(x, y, slots[i].quad)) return slots[i].index;
   return null;
 }
+
+/**
+ * Slot indices in the order people read them, used for every number shown
+ * ("Image 1", "Image 2", badges): top to bottom, then left to right. In a
+ * stack the front (main) image comes first, then the others in reading order.
+ */
+export function readingOrder(slots: readonly SlotShape[], mainFirst = false): number[] {
+  const c = slots.map((s) => {
+    const xs = s.quad.map((q) => q.x);
+    const ys = s.quad.map((q) => q.y);
+    return { index: s.index, left: Math.min(...xs), top: Math.min(...ys), bottom: Math.max(...ys), h: Math.max(...ys) - Math.min(...ys) };
+  });
+  // one above the other (barely overlapping) → the top one first; side by side → the left one first
+  const sorted = [...c]
+    .sort((a, b) => {
+      const tol = Math.min(a.h, b.h) * 0.15;
+      if (a.bottom <= b.top + tol) return -1;
+      if (b.bottom <= a.top + tol) return 1;
+      return a.left - b.left || a.top - b.top;
+    })
+    .map((s) => s.index);
+  if (!mainFirst || !sorted.includes(0)) return sorted;
+  return [0, ...sorted.filter((i) => i !== 0)];
+}
+
+/** Number shown for a slot (1-based), from the reading order. */
+export function slotNumber(order: readonly number[], index: number): number {
+  const at = order.indexOf(index);
+  return at < 0 ? index + 1 : at + 1;
+}

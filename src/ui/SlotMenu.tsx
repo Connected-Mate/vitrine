@@ -7,6 +7,8 @@ interface SlotMenuProps {
   index: number;
   /** Number of slots of the visual (the title says "Image 2 sur 3" only when > 1). */
   count: number;
+  /** Number shown for this slot (reading order, 1-based). */
+  number: number;
   /** Where the click happened, in CSS pixels of the displayed visual. */
   at: { x: number; y: number };
   box: { w: number; h: number };
@@ -22,7 +24,7 @@ interface SlotMenuProps {
 const MENU_W = 228;
 
 /** Small menu opened by a click on a screenshot of the canvas: change the image of that slot. */
-export function SlotMenu({ index, count, at, box, images, currentKey, onPickFile, onPaste, onChoose, onClose }: SlotMenuProps) {
+export function SlotMenu({ index, count, number, at, box, images, currentKey, onPickFile, onPaste, onChoose, onClose }: SlotMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -59,7 +61,7 @@ export function SlotMenu({ index, count, at, box, images, currentKey, onPickFile
 
   const left = Math.max(8, Math.min(box.w - MENU_W - 8, at.x + 10));
   const top = Math.max(8, Math.min(box.h - 60, at.y + 10));
-  const title = count > 1 ? `Image ${index + 1} sur ${count}` : 'Capture';
+  const title = count > 1 ? `Image ${number} sur ${count}` : 'Capture';
 
   return (
     <div

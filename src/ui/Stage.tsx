@@ -5,7 +5,7 @@ import type { SourceImage } from '../render/card';
 import { placeCard, renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
 import { isAnimated } from '../render/backgrounds';
 import { anchorOf, cardQuad, LIMITS, moveBy, tiltBy, wheelFactor, zoomBy, type Placement } from '../core/manipulate';
-import { slotAt, type SlotShape } from '../core/slots';
+import { readingOrder, slotAt, slotNumber, type SlotShape } from '../core/slots';
 
 export interface Clock {
   /** Seconds shown when paused, and the frame every export uses. */
@@ -51,7 +51,8 @@ interface StageProps {
   /** A click (no drag) on one screenshot: where, in CSS pixels of the displayed visual. */
   onSlotClick?: (index: number, at: { x: number; y: number }) => void;
   /** Called with the number of image slots of the last frame. */
-  onSlotCount?: (n: number) => void;
+  /** Called with the slot indices in reading order (their count is the number of slots). */
+  onSlotOrder?: (order: number[]) => void;
 }
 
 type Drag =
@@ -62,7 +63,7 @@ type Drag =
 const TRANSPARENT = (style: Style) => !!(style as Style & { transparent?: boolean }).transparent;
 
 /** Live preview: the same renderer as the export, at the size of the screen. Also the place to move the capture by hand. */
-export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotCount }: StageProps) {
+export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, label, inset = [32, 32, 32, 32], speed = 100, renderOpts, onStyle, onReset, safe, overlay, placementRef, onSlotFiles, onSlotClick, onSlotOrder }: StageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const frameEl = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -99,8 +100,8 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   speedRef.current = speed;
   const dragRef = useRef<Drag | null>(null);
 
-  const latest = useRef({ style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotCount });
-  latest.current = { style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotCount };
+  const latest = useRef({ style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotOrder });
+  latest.current = { style, src, comp, renderOpts, onStyle, k, placement, slots, onSlotOrder };
   /** Zoom accumulated between two React renders (fast wheel events). */
   const zoomAcc = useRef(style.zoom);
   zoomAcc.current = style.zoom;
@@ -131,7 +132,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
       if (slotKey !== lastSlotKey) {
         lastSlotKey = slotKey;
         setSlots(sl);
-        l.onSlotCount?.(Math.max(1, sl.length));
+        l.onSlotOrder?.(sl.length ? readingOrder(sl, l.style.layout === 'stack') : [0]);
       }
       if (key !== lastKey) {
         lastKey = key;
@@ -292,6 +293,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
   };
 
   const n = comp.tiles.length;
+  const order = readingOrder(slots, style.layout === 'stack');
   // the card's outline and handles, in CSS pixels of the displayed visual
   const quad = placement ? cardQuad(placement).map((q) => ({ x: q.x * k, y: q.y * k })) : null;
   const inside = (v: number, max: number) => Math.max(9, Math.min(max - 9, v));
@@ -365,7 +367,7 @@ export function Stage({ comp, style, src, renderer, clock, playing, fontEpoch, l
                 data-slot-badge={sl.index}
                 style={{ left: Math.max(24, Math.min(dispW - 24, cx)), top: Math.max(14, Math.min(dispH - 14, cy)) }}
               >
-                {hotSlot === sl.index ? `Lâcher dans l’image ${sl.index + 1}` : `Image ${sl.index + 1}`}
+                {hotSlot === sl.index ? `Lâcher dans l’image ${slotNumber(order, sl.index)}` : `Image ${slotNumber(order, sl.index)}`}
               </span>
             );
           })}
