@@ -5,3 +5,6 @@ test-results/
 playwright-report/
 .DS_Store
 *.log
+
+# internal proof captures (may contain third-party UI): never published
+docs/captures/

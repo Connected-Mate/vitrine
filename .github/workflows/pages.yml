@@ -1,0 +1,58 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build the app under /vitrine/
+        run: npm run build
+        env:
+          VITRINE_BASE: /vitrine/
+      - name: Add the presentation pages (FR /decouvrir/, EN /decouvrir/en/)
+        run: |
+          if [ -d site/docs ]; then
+            mkdir -p dist/decouvrir
+            cp -R site/docs/. dist/decouvrir/
+          fi
+          mkdir -p dist/en
+          cat > dist/en/index.html <<'HTML'
+          <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Vitrine</title>
+          <meta name="robots" content="noindex"><link rel="canonical" href="https://connected-mate.github.io/vitrine/decouvrir/en/">
+          <meta http-equiv="refresh" content="0; url=../decouvrir/en/"></head>
+          <body><a href="../decouvrir/en/">Vitrine in English</a></body></html>
+          HTML
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
