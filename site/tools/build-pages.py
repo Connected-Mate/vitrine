@@ -39,8 +39,19 @@ def read(rel):
 def parse_formats():
     src = read("src/core/formats.ts")
     out = []
-    for m in re.finditer(r"\{\s*id:\s*'([^']+)',\s*network:\s*'([^']+)',\s*name:\s*'([^']+)',\s*w:\s*(\d+),\s*h:\s*(\d+)(?:,\s*split:\s*(\d+))?", src):
-        out.append({"id": m[1], "net": m[2], "name": m[3], "w": int(m[4]), "h": int(m[5]), "split": int(m[6] or 1)})
+    # X 3 and 4 images are a grid (splitKind 'grid'): sizes derived from X_GRID, as in composition()
+    g = dict(re.findall(r"^\s+(colW|gutter|tallH|shortH|tileW): (\d+),", src.split("export const X_GRID")[1].split("} as const")[0], re.M)) if "export const X_GRID" in src else {}
+    for m in re.finditer(r"\{\s*id:\s*'([^']+)',\s*network:\s*'([^']+)',\s*name:\s*'([^']+)',\s*w:\s*(\d+),\s*h:\s*(\d+)(?:,\s*split:\s*(\d+))?(?:,\s*splitKind:\s*'(\w+)')?", src):
+        f = {"id": m[1], "net": m[2], "name": m[3], "w": int(m[4]), "h": int(m[5]), "split": int(m[6] or 1), "grid": m[7] == "grid"}
+        if f["grid"] and g:
+            k = int(g["tileW"]) / int(g["colW"])
+            gut, tall = round(int(g["gutter"]) * k), round(int(g["tallH"]) * k)
+            short = (tall - gut) // 2
+            f["vw"], f["vh"] = 2 * int(g["tileW"]) + gut, tall
+            f["sizes"] = [(int(g["tileW"]), tall), (int(g["tileW"]), short), (int(g["tileW"]), short)] if f["split"] == 3 else [(int(g["tileW"]), short)] * 4
+        else:
+            f["vw"], f["vh"] = f["w"] * f["split"], f["h"]
+        out.append(f)
     labels = dict(re.findall(r"^\s+(\w+): '([^']+)',$", src.split("NETWORK_LABEL")[1].split("};")[0], re.M)) if "NETWORK_LABEL" in src else {}
     order = re.findall(r"'(\w+)'", src.split("export const NETWORKS")[1].split("];")[0]) if "export const NETWORKS" in src else []
     labels = {k: v.replace("Mastodon", "Mast&shy;odon") for k, v in labels.items()}
@@ -68,7 +79,7 @@ assert FORMATS and LOGOS, "could not read formats or logos from src/"
 # French format names (as in the app) → English
 EN_WORDS = [
     (r"Carrousel en (\d) portraits", r"Carousel of \1, portrait"), (r"Carrousel en (\d) \(étapes\)", r"Carousel of \1 (steps)"),
-    (r"Carrousel en (\d)", r"Carousel of \1"), (r"Panorama en (\d)", r"Panorama of \1"),
+    (r"Carrousel en (\d)", r"Carousel of \1"), (r"Panorama en (\d)", r"Panorama of \1"), (r"Grille en (\d)", r"Grid of \1"),
     (r"Carrousel \(document\)", "Carousel (document)"), (r"Paysage \(lien\)", "Landscape (link)"),
     ("Paysage", "Landscape"), ("Carré", "Square"), ("Miniature", "Thumbnail"), ("Galerie", "Gallery"),
     ("Aperçu social", "Social preview"), ("Bannière", "Feature graphic"), (r"(\d),(\d)″", r"\1.\2″"),
@@ -81,6 +92,11 @@ def fmt_name(f, lang):
     return n
 
 def fmt_size(f):
+    if f.get("sizes"):
+        first, rest = f["sizes"][0], f["sizes"][1:]
+        if all(x == first for x in rest):
+            return f'{len(f["sizes"])} × {first[0]}×{first[1]}'
+        return f'{first[0]}×{first[1]} + {len(rest)} × {rest[0][0]}×{rest[0][1]}'
     return f'{f["split"]} × {f["w"]}×{f["h"]}' if f["split"] > 1 else f'{f["w"]}×{f["h"]}'
 
 def logo(net, size=16, cls="logo"):
@@ -104,7 +120,7 @@ DEMO = json.loads((ASSETS / "demo.json").read_text(encoding="utf-8")) if (ASSETS
 HERO_FALLBACK = "scene-flottante.jpg"
 # Formats the hero cycles through, by id (from src/core/formats.ts).
 HERO_CYCLE = ["x-single", "linkedin-landscape", "instagram-square", "instagram-story", "x-split-3"]
-# The picture used to explain the X carousel seam.
+# The picture used to explain the X grid (3 images).
 SPLIT_SHOT = "scene-arc"
 
 # Scene renders. Shown only when assets/scene-<id>.jpg exists. Names as in the app.
@@ -213,7 +229,7 @@ T = {
     "failed": "Ton navigateur n’a pas laissé passer l’image (navigation privée ?). Ouvre l’app et dépose ta capture dedans.",
     "open_app": "Ouvrir l’app",
   },
-  "demo_label": "Démonstration animée : la même capture se recompose au format X 16:9, LinkedIn, Instagram carré et story, puis se coupe en trois pour un carrousel X.",
+  "demo_label": "Démonstration animée : la même capture se recompose au format X 16:9, LinkedIn, Instagram carré et story, puis se découpe en trois images pour X, en grille.",
   "demo_formats": "Formats de la démonstration",
   "pause": "Mettre la démonstration en pause", "play": "Relancer la démonstration",
   "yours": "Ta capture",
@@ -234,13 +250,14 @@ T = {
   "scene_alt": "Rendu de la scène {name} dans Vitrine : {detail}.",
   "c_eyebrow": "Carrousels", "c_title": "Coupé en trois, lu d’un seul tenant.",
   "c_points": [
-    "Choisis X en 2, 3 ou 4 images, un panorama Instagram ou un document LinkedIn : Vitrine te montre chaque image en bloc, côte à côte, telle qu’elle partira.",
+    "Choisis X en 2, 3 ou 4 images, un panorama Instagram ou un document LinkedIn : Vitrine te montre chaque image en bloc, disposée comme le réseau l’affichera.",
+    "Sur X, 3 ou 4 images ne s’affichent pas côte à côte mais en grille : une grande à gauche et deux empilées à droite, ou 2 × 2. Vitrine découpe ton visuel exactement dans cette grille, chaque image à la forme de sa case : X la montre entière et l’image continue d’une case à l’autre.",
     "Dans le fil, on fait glisser le carrousel : chaque image continue la précédente, sans raccord visible.",
     "Sur X, les images en 2 sont au format 7:8 : X les affiche entières, dans la fenêtre de publication comme dans le fil. Ce que tu vois dans Vitrine, c’est ce que verront tes abonnés.",
   ],
   "c_switch": "Compenser l’écart de X",
   "c_switch_note": "Ici l’écart est grossi pour qu’on le voie. Le réglage ne change rien sur Instagram ni LinkedIn, dont les carrousels n’ont pas d’écart.",
-  "c_demo": "Démonstration : un visuel coupé en trois images de carrousel X, séparées par l’écart du fil. Une ligne droite traverse le visuel pour montrer le raccord.",
+  "c_demo": "Démonstration : un visuel coupé en trois images dans la grille de X : une grande à gauche, deux empilées à droite. Une ligne droite traverse le visuel pour montrer le raccord.",
   "c_on": "Raccord parfait : la ligne continue d’une image à l’autre.",
   "c_off": "Sans compensation, la ligne se décale à chaque écart.",
   "i_split": "Un post X en trois images, coupé au bon endroit.",
@@ -303,7 +320,7 @@ T = {
     "failed": "Your browser wouldn't hand the image over (private mode?). Open the app and drop your screenshot there.",
     "open_app": "Open the app",
   },
-  "demo_label": "Animated demo: the same screenshot recomposed for X 16:9, LinkedIn, Instagram square and story, then cut in three for an X carousel.",
+  "demo_label": "Animated demo: the same screenshot recomposed for X 16:9, LinkedIn, Instagram square and story, then cut into a three-image X grid.",
   "demo_formats": "Formats in the demo",
   "pause": "Pause the demo", "play": "Play the demo",
   "yours": "Your screenshot",
@@ -324,13 +341,14 @@ T = {
   "scene_alt": "The {name} scene rendered in Vitrine: {detail}.",
   "c_eyebrow": "Carousels", "c_title": "Cut in three, read as one.",
   "c_points": [
-    "Pick X in 2, 3 or 4 images, an Instagram panorama or a LinkedIn document: Vitrine shows each image as its own block, side by side, exactly as it will be exported.",
+    "Pick X in 2, 3 or 4 images, an Instagram panorama or a LinkedIn document: Vitrine shows each image as its own block, laid out the way the network will show it.",
+    "On X, 3 or 4 images are not shown side by side but as a grid: one tall image on the left and two stacked on the right, or 2 × 2. Vitrine cuts your visual to that very grid, each image at the shape of its cell: X shows it whole and the picture runs from one cell to the next.",
     "In the feed, people swipe through: each image picks up where the last one left off, no visible seam.",
     "On X, 2-image posts use 7:8 images, which X shows whole, in the composer and in the feed. What you see in Vitrine is what your followers will see.",
   ],
   "c_switch": "Make up for the X gap",
   "c_switch_note": "The gap is exaggerated here so you can see it. The switch changes nothing on Instagram or LinkedIn, whose carousels have no gap.",
-  "c_demo": "Demo: one visual cut into three X carousel images, separated by the feed's gap. A straight line runs across the visual to show the join.",
+  "c_demo": "Demo: one visual cut into the three images of X's grid: one tall on the left, two stacked on the right. A straight line runs across the visual to show the join.",
   "c_on": "Seamless: the line runs straight from one image to the next.",
   "c_off": "Without it, the line jumps at every gap.",
   "i_split": "A three-image X post, cut in the right places.",
@@ -459,7 +477,7 @@ try {
 
     # hero: live mini-render
     cyc = [by_id[i] for i in HERO_CYCLE if i in by_id]
-    cycle_data = [{"id": f["id"], "net": f["net"], "w": f["w"] * f["split"], "h": f["h"], "split": f["split"],
+    cycle_data = [{"id": f["id"], "net": f["net"], "w": f["vw"], "h": f["vh"], "split": f["split"],
                    "label": f'{NET_LABEL.get(f["net"], f["net"])} · {fmt_name(f, lang)}', "size": fmt_size(f)} for f in cyc]
     rail = "".join(
         f'<li><button type="button" class="rail__btn" data-step="{i}" aria-pressed="{"true" if i == 0 else "false"}">'
@@ -475,7 +493,7 @@ try {
             layers.append(f'<div class="morph__layer morph__slides{" is-on" if i == 0 else ""}" data-layer="{i}">{imgs}</div>')
         else:
             src = d["file"] if d else HERO_FALLBACK
-            layers.append(f'<img class="morph__layer{" is-on" if i == 0 else ""}" data-layer="{i}" src="{prefix}assets/{src}" width="{f["w"] * f["split"]}" height="{f["h"]}" alt="" {load}>')
+            layers.append(f'<img class="morph__layer{" is-on" if i == 0 else ""}" data-layer="{i}" src="{prefix}assets/{src}" width="{f["vw"]}" height="{f["vh"]}" alt="" {load}>')
     first_img = re.search(r'src="([^"]+)"', layers[0])[1] if layers else ""
     f0 = cycle_data[0]
 
@@ -491,7 +509,7 @@ try {
         if not fs:
             continue
         chips = "".join(
-            f'<li class="fchip">{ratio(f["w"] * f["split"], f["h"])}<span>{e(fmt_name(f, lang))}</span><code>{e(fmt_size(f))}</code></li>' for f in fs)
+            f'<li class="fchip">{ratio(f["vw"], f["vh"])}<span>{e(fmt_name(f, lang))}</span><code>{e(fmt_size(f))}</code></li>' for f in fs)
         groups.append(f'<li class="net"><h3 class="net__name">{logo(net, 18, "logo net__logo")}{NET_LABEL.get(net, net)}</h3><ul class="net__chips" role="list">{chips}</ul></li>')
     formats = "".join(groups)
 

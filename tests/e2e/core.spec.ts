@@ -73,7 +73,9 @@ test('every format exports at its exact pixel size', async ({ page }) => {
       const files = unzipSync(new Uint8Array(data));
       const names = Object.keys(files).sort();
       expect(names).toEqual(Array.from({ length: f.split }, (_, i) => `${f.id}_${i + 1}.png`));
-      for (const n of names) expect(pngSize(files[n]), n).toEqual([f.w, f.h]);
+      // each image at its own size, in post order (an X grid: the tall image 1, then the short ones)
+      const tiles = composition(f).tiles;
+      names.forEach((n, i) => expect(pngSize(files[n]), n).toEqual([tiles[i].w, tiles[i].h]));
     } else {
       expect(dl.suggestedFilename()).toBe(`${f.id}.png`);
       expect(pngSize(data), f.id).toEqual([f.w, f.h]);
@@ -82,18 +84,16 @@ test('every format exports at its exact pixel size', async ({ page }) => {
   }
 });
 
-test('split images line up: tile 2 starts where the hidden seam ends', async ({ page }) => {
+test('split images are different crops of one visual', async ({ page }) => {
   await fresh(page);
   await loadSample(page);
-  await pickFormat(page, 'x-split-3');
+  await pickFormat(page, 'x-split-2');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-one').click()]);
   const files = unzipSync(new Uint8Array(await bytes(dl)));
-  const a = PNG.sync.read(Buffer.from(files['x-split-3_1.png']));
-  const b = PNG.sync.read(Buffer.from(files['x-split-3_2.png']));
+  const a = PNG.sync.read(Buffer.from(files['x-split-2_1.png']));
+  const b = PNG.sync.read(Buffer.from(files['x-split-2_2.png']));
   // the two tiles are different crops of one visual, not copies
   expect(Buffer.compare(a.data, b.data)).not.toBe(0);
-  const c = composition(FORMATS.find((f) => f.id === 'x-split-3')!, true);
-  expect(c.gap).toBeGreaterThan(0);
 });
 
 test('ZIP export holds every selected format in post order, with the caption', async ({ page }) => {
@@ -111,6 +111,8 @@ test('ZIP export holds every selected format in post order, with the caption', a
   const files = unzipSync(new Uint8Array(await bytes(dl)));
   expect(Object.keys(files)).toEqual(['x-split-3_1.png', 'x-split-3_2.png', 'x-split-3_3.png', 'open-graph.png', 'legende.txt']);
   expect(pngSize(files['open-graph.png'])).toEqual([1200, 630]);
+  // X 3 images: the tall left image, then right-top and right-bottom
+  expect(['x-split-3_1.png', 'x-split-3_2.png', 'x-split-3_3.png'].map((n) => pngSize(files[n]))).toEqual([[1080, 1243], [1080, 596], [1080, 596]]);
   expect(new TextDecoder().decode(files['legende.txt'])).toBe('Nouvelle version disponible.');
 });
 

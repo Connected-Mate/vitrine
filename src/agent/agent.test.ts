@@ -182,7 +182,8 @@ describe('tools', () => {
     const r = (await callTool(m.host, 'render')) as { files: { name: string; width: number; height: number; data_url: string }[] };
     const f = FORMAT_BY_ID['x-split-3'];
     expect(r.files).toHaveLength(3);
-    expect(r.files.map((x) => [x.width, x.height])).toEqual(Array(3).fill([f.w, f.h]));
+    // X 3 images: the tall left image, then the two stacked on the right
+    expect(r.files.map((x) => [x.width, x.height])).toEqual([[f.w, f.h], [1080, 596], [1080, 596]]);
     expect(r.files[0].data_url).toBe('data:image/png;base64,AQID');
     const small = (await callTool(m.host, 'render', { format: 'linkedin-square', max_width: 300 })) as { preview: boolean; files: { width: number }[] };
     expect(small.preview).toBe(true);

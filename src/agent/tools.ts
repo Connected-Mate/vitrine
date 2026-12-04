@@ -5,7 +5,7 @@
  *
  * Handlers never touch React: they talk to an `AgentHost`, which the app provides.
  */
-import { composition, FORMAT_BY_ID, FORMATS, NETWORK_LABEL, sizeLabel, type Format } from '../core/formats';
+import { composition, FORMAT_BY_ID, isGrid, FORMATS, NETWORK_LABEL, sizeLabel, type Format } from '../core/formats';
 import { applyScene, BG_IDS, SCENES, styleFor, patchStyle, type ExportType, type Persisted, type Style } from '../core/state';
 import { CAPTION_LIMITS, captionStatus, type CaptionNetwork } from '../core/caption';
 import { truncateLinkedIn, truncateX } from '../feed/caption';
@@ -76,6 +76,14 @@ function formatInfo(f: Format) {
     height: f.h,
     images: comp.tiles.length,
     size_label: sizeLabel(f),
+    // each exported image in post order: its size, and where it sits in the whole visual
+    ...(comp.tiles.length > 1
+      ? {
+          visual: { width: comp.W, height: comp.H },
+          image_boxes: comp.tiles.map((t) => ({ x: t.x, y: t.y, width: t.w, height: t.h })),
+          ...(isGrid(f) ? { layout: f.split === 3 ? 'grid: 1 tall image left, 2 stacked right (as X shows 3 images)' : 'grid: 2×2, row by row (as X shows 4 images)' } : {}),
+        }
+      : {}),
     caption_limit: (CAPTION_LIMITS as Record<string, number>)[f.network] ?? null,
     ...(extra.splitKind ? { split_kind: extra.splitKind } : {}),
     ...(extra.safe ? { safe_zone: extra.safe } : {}),

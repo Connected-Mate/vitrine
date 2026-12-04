@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
-  composition, exportFileNames, FORMAT_BY_ID, FORMATS, hasSeam, NETWORK_LABEL, NETWORKS, proposeFormats,
-  sizeLabel, splitGapPx, X_FEED, X_SEAM_FEED_PX, type Format,
+  composition, exportFileNames, FORMAT_BY_ID, FORMATS, hasSeam, isGrid, NETWORK_LABEL, NETWORKS, proposeFormats,
+  sizeLabel, splitGapPx, X_FEED, X_GRID, X_SEAM_FEED_PX, xGridPx, type Format,
 } from '../../src/core/formats';
 import { FORMAT_SHORT, FORMAT_TILE } from '../../src/ui/logos/formatLabels';
 import { LOGO_PATHS } from '../../src/ui/logos/paths';
 
-/** id → [width, height, images] of ONE exported image. */
+/** id → [width, height, images] of ONE exported image (the first one for a grid). */
 const expected: Record<string, [number, number, number?]> = {
   'x-single': [1600, 900],
   'x-square': [1080, 1080],
   'x-portrait': [1080, 1350],
   'x-split-2': [1080, 1234, 2],
   'x-split-2-tall': [1080, 1350, 2],
-  'x-split-3': [1080, 1440, 3],
-  'x-split-4': [1080, 1440, 4],
+  'x-split-3': [1080, 1243, 3],
+  'x-split-4': [1080, 596, 4],
   'instagram-portrait': [1080, 1350],
   'instagram-tall': [1080, 1440],
   'instagram-square': [1080, 1080],
@@ -44,12 +44,14 @@ const expected: Record<string, [number, number, number?]> = {
 };
 
 const splits = FORMATS.filter((f) => (f.split ?? 1) > 1);
+const strips = splits.filter((f) => !isGrid(f));
 
 function checkTiles(f: Format, compensate: boolean) {
   const c = composition(f, compensate);
   expect(c.tiles, f.id).toHaveLength(f.split ?? 1);
+  expect([c.tiles[0].w, c.tiles[0].h], f.id).toEqual([f.w, f.h]);
   for (const t of c.tiles) {
-    expect([t.w, t.h], f.id).toEqual([f.w, f.h]);
+    if (!isGrid(f)) expect([t.w, t.h], f.id).toEqual([f.w, f.h]);
     expect(t.x, f.id).toBeGreaterThanOrEqual(0);
     expect(t.y, f.id).toBeGreaterThanOrEqual(0);
     expect(t.x + t.w, f.id).toBeLessThanOrEqual(c.W);
@@ -63,10 +65,19 @@ function checkTiles(f: Format, compensate: boolean) {
       const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
       expect(overlap, `${f.id} ${i}/${j}`).toBe(false);
     }
-  // post order is left to right, and the strip covers the whole visual
-  for (let i = 1; i < c.tiles.length; i++) expect(c.tiles[i].x).toBeGreaterThan(c.tiles[i - 1].x);
   const last = c.tiles[c.tiles.length - 1];
   expect(last.x + last.w).toBe(c.W);
+  if (isGrid(f)) {
+    // a grid: row by row (top first, then left first); it covers the whole visual height
+    for (let i = 1; i < c.tiles.length; i++) {
+      const a = c.tiles[i - 1], b = c.tiles[i];
+      expect(b.y > a.y || (b.y === a.y && b.x > a.x) || (b.x > a.x && a.h > b.h), `${f.id} order ${i}`).toBe(true);
+    }
+    expect(Math.max(...c.tiles.map((t) => t.y + t.h))).toBe(c.H);
+    return c;
+  }
+  // post order is left to right, and the strip covers the whole visual
+  for (let i = 1; i < c.tiles.length; i++) expect(c.tiles[i].x).toBeGreaterThan(c.tiles[i - 1].x);
   return c;
 }
 
@@ -101,7 +112,8 @@ describe('formats', () => {
 
   it('split formats say how they are shown; single ones do not', () => {
     for (const f of FORMATS) {
-      if ((f.split ?? 1) > 1) expect(f.splitKind, f.id).toBe({ x: 'carousel', instagram: 'panorama', linkedin: 'document' }[f.network as string]);
+      if ((f.split ?? 1) > 2 && f.network === 'x') expect(f.splitKind, f.id).toBe('grid');
+      else if ((f.split ?? 1) > 1) expect(f.splitKind, f.id).toBe({ x: 'carousel', instagram: 'panorama', linkedin: 'document' }[f.network as string]);
       else expect(f.splitKind, f.id).toBeUndefined();
     }
   });
@@ -116,8 +128,8 @@ describe('formats', () => {
     for (const f of FORMATS.filter((x) => !x.split)) expect(composition(f, true).tiles).toEqual([{ x: 0, y: 0, w: f.w, h: f.h }]);
   });
 
-  it('X splits keep the slides between 3:4 and 4:3 (shown whole in the carousel)', () => {
-    for (const f of splits.filter((x) => x.network === 'x')) {
+  it('X 2-image splits keep the slides between 3:4 and 4:3 (shown whole in the carousel)', () => {
+    for (const f of strips.filter((x) => x.network === 'x')) {
       const r = f.w / f.h;
       expect(r, f.id).toBeGreaterThanOrEqual(0.75);
       expect(r, f.id).toBeLessThanOrEqual(4 / 3);
@@ -127,7 +139,6 @@ describe('formats', () => {
   it('the default X split is narrower than the old 3 × 4:5 strip', () => {
     const c = composition(FORMAT_BY_ID['x-split-2']);
     expect(c.W / c.H).toBeLessThan((3 * 1080) / 1350);
-    expect(composition(FORMAT_BY_ID['x-split-3']).W / 1440).toBeLessThan((3 * 1080) / 1350);
   });
 });
 
@@ -149,10 +160,10 @@ describe('split math', () => {
   });
 
   it('with compensation, X slides skip the hidden seam', () => {
-    const c = composition(FORMAT_BY_ID['x-split-3'], true);
+    const c = composition(FORMAT_BY_ID['x-split-2'], true);
     expect(c.gap).toBe(24);
-    expect(c.W).toBe(3 * 1080 + 2 * 24);
-    expect(c.tiles.map((t) => t.x)).toEqual([0, 1104, 2208]);
+    expect(c.W).toBe(2 * 1080 + 24);
+    expect(c.tiles.map((t) => t.x)).toEqual([0, 1104]);
     for (let i = 1; i < c.tiles.length; i++) expect(c.tiles[i].x - (c.tiles[i - 1].x + c.tiles[i - 1].w)).toBe(c.gap);
   });
 
@@ -184,8 +195,69 @@ describe('split math', () => {
   it('joined sizes of the X splits', () => {
     expect([composition(FORMAT_BY_ID['x-split-2']).W, composition(FORMAT_BY_ID['x-split-2']).H]).toEqual([2160, 1234]);
     expect(composition(FORMAT_BY_ID['x-split-2-tall']).W).toBe(2160);
-    expect(composition(FORMAT_BY_ID['x-split-3']).W).toBe(3240);
-    expect(composition(FORMAT_BY_ID['x-split-4']).W).toBe(4320);
+    expect([composition(FORMAT_BY_ID['x-split-3']).W, composition(FORMAT_BY_ID['x-split-3']).H]).toEqual([2211, 1243]);
+    expect([composition(FORMAT_BY_ID['x-split-4']).W, composition(FORMAT_BY_ID['x-split-4']).H]).toEqual([2211, 1243]);
+  });
+});
+
+describe('X grid (3 and 4 images)', () => {
+  it('derives the exported grid from the measured composer grid (504 px columns, 24 px gutter, 580 / 278 px rows)', () => {
+    expect(X_GRID.shortH * 2 + X_GRID.gutter).toBe(X_GRID.tallH);
+    const g = xGridPx();
+    const k = 1080 / 504;
+    expect(g).toEqual({ tileW: 1080, gutter: 51, tallH: 1243, shortH: 596 });
+    expect(Math.abs(g.gutter - 24 * k)).toBeLessThan(1);
+    expect(Math.abs(g.tallH - 580 * k)).toBeLessThan(1);
+    expect(Math.abs(g.shortH - 278 * k)).toBeLessThan(1);
+    expect(g.shortH * 2 + g.gutter).toBe(g.tallH);
+  });
+
+  it('3 images: one tall image on the left, two stacked on the right, at the cells’ exact shape', () => {
+    const c = composition(FORMAT_BY_ID['x-split-3']);
+    expect(c).toEqual({
+      W: 2211, H: 1243, gap: 51,
+      tiles: [
+        { x: 0, y: 0, w: 1080, h: 1243 },
+        { x: 1131, y: 0, w: 1080, h: 596 },
+        { x: 1131, y: 647, w: 1080, h: 596 },
+      ],
+    });
+    // same shapes as X's cells: ≈ 504×580 (0.869) and ≈ 504×278 (1.813)
+    expect(c.tiles[0].w / c.tiles[0].h).toBeCloseTo(504 / 580, 2);
+    expect(c.tiles[1].w / c.tiles[1].h).toBeCloseTo(504 / 278, 2);
+    // the whole block has the composer block's shape (1032×580)
+    expect(c.W / c.H).toBeCloseTo(1032 / 580, 2);
+  });
+
+  it('4 images: a 2×2 grid, row by row (top-left, top-right, bottom-left, bottom-right)', () => {
+    const c = composition(FORMAT_BY_ID['x-split-4']);
+    expect(c.tiles).toEqual([
+      { x: 0, y: 0, w: 1080, h: 596 },
+      { x: 1131, y: 0, w: 1080, h: 596 },
+      { x: 0, y: 647, w: 1080, h: 596 },
+      { x: 1131, y: 647, w: 1080, h: 596 },
+    ]);
+    expect([c.W, c.H]).toEqual([2211, 1243]);
+  });
+
+  it('the gutters are the only parts of the visual left out (a window frame)', () => {
+    for (const id of ['x-split-3', 'x-split-4']) {
+      const c = composition(FORMAT_BY_ID[id]);
+      const covered = c.tiles.reduce((a, t) => a + t.w * t.h, 0);
+      // vertical gutter (51 × H) + horizontal gutter on the right (or across both columns for 4)
+      const gutters = 51 * c.H + 51 * 1080 * (id === 'x-split-3' ? 1 : 2);
+      expect(covered + gutters).toBe(c.W * c.H);
+    }
+  });
+
+  it('compensation does not change a grid (its gutters are always kept)', () => {
+    expect(composition(FORMAT_BY_ID['x-split-3'], true)).toEqual(composition(FORMAT_BY_ID['x-split-3'], false));
+  });
+
+  it('size labels say each image size', () => {
+    expect(sizeLabel(FORMAT_BY_ID['x-split-3'])).toBe('1080×1243 + 2 × 1080×596');
+    expect(sizeLabel(FORMAT_BY_ID['x-split-4'])).toBe('4 × 1080×596');
+    expect(sizeLabel(FORMAT_BY_ID['x-split-2'])).toBe('2 × 1080×1234');
   });
 
   it('names files in post order', () => {

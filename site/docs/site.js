@@ -333,7 +333,7 @@
     if (morph) morph.reset();
   });
 
-  // ——— X carousel seam demo ———
+  // ——— X grid demo (3 images: one tall, two stacked) ———
   (function () {
     var seam = document.querySelector('[data-seam]');
     if (!seam) return;
@@ -342,12 +342,16 @@
     var state = seam.querySelector('[data-seam-state]');
     var tiles = Array.prototype.slice.call(strip.children);
     var on = true, touched = false;
+    // X shows 3 images as a grid (one tall, two stacked): each tile shows its part of ONE
+    // picture laid over the whole grid, the gutters simply skipped (a window frame)
     function lay() {
-      var T = tiles[0].getBoundingClientRect().width;
-      var G = parseFloat(getComputedStyle(strip).columnGap) || 0;
-      tiles.forEach(function (el, k) {
-        el.style.setProperty('--bw', (on ? 3 * T + 2 * G : 3 * T) + 'px');
-        el.style.setProperty('--bx', -(on ? k * (T + G) : k * T) + 'px');
+      var R = strip.getBoundingClientRect();
+      tiles.forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        el.style.setProperty('--bw', R.width + 'px');
+        el.style.setProperty('--bh', R.height + 'px');
+        el.style.setProperty('--bx', -(r.left - R.left) + 'px');
+        el.style.setProperty('--by', -(r.top - R.top) + 'px');
       });
     }
     // no switch any more: the strip simply shows the continuous picture

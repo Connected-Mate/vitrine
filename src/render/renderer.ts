@@ -19,8 +19,13 @@ export { placeCard, type CardBox } from './geometry';
 export interface RenderOpts {
   /** Split posts: width share of the first image, which holds the headline. */
   textFrac?: number;
-  /** Split posts: each image's place in the whole visual, in 0..1 of its width (bento cells follow them). */
-  tiles?: { x: number; w: number }[];
+  /**
+   * Split posts: each image's place in the whole visual, x and w in 0..1 of its width,
+   * y and h in 0..1 of its height (given for a grid post only). Bento cells follow them.
+   */
+  tiles?: { x: number; w: number; y?: number; h?: number }[];
+  /** Grid posts: the vertical band of the first image (0..1 of the height), where a left-hand text sits. */
+  textBand?: { y: number; h: number };
   /**
    * The image for each slot; 0 = the main one (same as `src`). Missing slots fall back to the main image.
    * compare: 0 = "Après" (right), 1 = "Avant" (left; the main one again = its grey copy).
@@ -71,7 +76,7 @@ const hasText = (style: Style) => {
  * How many images the scene shows, so the UI knows how many slots to offer.
  * `comp` is the composition (W, H and its images, in pixels).
  */
-export function slotCount(style: Style, comp: { W: number; H: number; tiles: { x: number; w: number }[] }): number {
+export function slotCount(style: Style, comp: { W: number; H: number; tiles: { x: number; w: number; y?: number; h?: number }[] }): number {
   const split = comp.tiles.length > 1;
   // on a split post a left-hand text fills the first image exactly (see layoutText)
   const textLeft = split && hasText(style) && resolveTextPos(style, comp.W, comp.H) === 'left';
@@ -95,15 +100,29 @@ export function slotCount(style: Style, comp: { W: number; H: number; tiles: { x
 }
 
 /** Render options that follow from a composition (split posts keep their text in image 1). */
-export function renderOptsFor(comp: { W: number; tiles: { x?: number; w: number }[] }): RenderOpts {
+export function renderOptsFor(comp: { W: number; H?: number; tiles: { x?: number; y?: number; w: number; h?: number }[] }): RenderOpts {
   if (comp.tiles.length <= 1) return {};
   let x = 0;
+  // a grid post (some image below another): every image also says where it sits vertically
+  const H = comp.H;
+  const grid = !!H && comp.tiles.some((t) => (t.y ?? 0) > 0);
   const tiles = comp.tiles.map((t) => {
-    const r = { x: (t.x ?? x) / comp.W, w: t.w / comp.W };
+    const r: { x: number; w: number; y?: number; h?: number } = { x: (t.x ?? x) / comp.W, w: t.w / comp.W };
+    if (grid) {
+      r.y = (t.y ?? 0) / H!;
+      r.h = (t.h ?? H!) / H!;
+    }
     x = (t.x ?? x) + t.w;
     return r;
   });
-  return { textFrac: comp.tiles[0].w / comp.W, tiles };
+  const out: RenderOpts = { textFrac: comp.tiles[0].w / comp.W, tiles };
+  if (grid && tiles[0].h! < 1) out.textBand = { y: tiles[0].y!, h: tiles[0].h! };
+  return out;
+}
+
+/** Split tiles in pixels of a W×H visual (y and h only for a grid post). */
+function tilesPx(tiles: NonNullable<RenderOpts['tiles']>, W: number, H: number): { x: number; w: number; y?: number; h?: number }[] {
+  return tiles.map((t) => (t.y === undefined ? { x: t.x * W, w: t.w * W } : { x: t.x * W, w: t.w * W, y: t.y * H, h: (t.h ?? 1) * H }));
 }
 
 /** Where the main (front) card was drawn in the last render, in output pixels. */
@@ -191,7 +210,7 @@ export function regionFor(style: Style, W: number, H: number, opts: RenderOpts =
   if (!style.textOn || typeof document === 'undefined') return full;
   measureCtx ??= makeCanvas(4, 4).getContext('2d');
   if (!measureCtx) return full;
-  return layoutText(measureCtx, W, H, textStyleOf(style), DUMMY_TONE, '#000', opts.textFrac)?.region ?? full;
+  return layoutText(measureCtx, W, H, textStyleOf(style), DUMMY_TONE, '#000', opts.textFrac, opts.textBand)?.region ?? full;
 }
 
 /**
@@ -390,7 +409,7 @@ export class Renderer {
     const textStyle = textStyleOf(style);
     const tone = style.textOn ? toneOf(style, W, H, src) : null;
     const colors = paletteOf(style);
-    const text = tone ? layoutText(ctx, W, H, textStyle, tone, colors[Math.min(2, colors.length - 1)], opts.textFrac) : null;
+    const text = tone ? layoutText(ctx, W, H, textStyle, tone, colors[Math.min(2, colors.length - 1)], opts.textFrac, opts.textBand) : null;
     const region: Rect = text?.region ?? { x: 0, y: 0, w: W, h: H };
 
     if (src) {
@@ -468,7 +487,7 @@ export class Renderer {
     const slots = slotsOf(src, opts);
 
     if (style.layout === 'single' && style.perSlide && opts.tiles && opts.tiles.length > 1) {
-      const list = slides(region, opts.tiles.map((t) => ({ x: t.x * W, w: t.w * W })), H);
+      const list = slides(region, tilesPx(opts.tiles, W, H), H);
       list.forEach((sl, i) => {
         const img = slots[i] ?? src;
         const c = this.cardFor(img, style, img.id !== src.id);
@@ -665,7 +684,7 @@ export class Renderer {
     const imgs = [0, 1, 2].map((i) => this.phoneSource(slots[i] ?? src, slots[i] && slots[i] !== src ? 0 : i));
     const cards = imgs.map((im) => this.cardFor(im, style, false, 'iphone'));
     const textOn = style.textOn;
-    const L = posterLayout(W, H, { w: cards[0].w, h: cards[0].h }, textOn, style);
+    const L = posterLayout(W, H, { w: cards[0].w, h: cards[0].h }, textOn, style, opts.textBand);
     for (const p of L.phones) {
       const c = cards[p.slot];
       const s = Math.min(p.box.cw / c.w, p.box.ch / c.h);
@@ -739,7 +758,7 @@ export class Renderer {
 
   /** "Série": icon on the first image, then a spaced-out title and a window cut by the right edge on each image. */
   private layerSeries(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
-    const tiles: Rect[] = (opts.tiles?.length ? opts.tiles : [{ x: 0, w: 1 }]).map((t) => ({ x: t.x * W, y: 0, w: t.w * W, h: H }));
+    const tiles: Rect[] = (opts.tiles?.length ? opts.tiles : [{ x: 0, w: 1 }]).map((t) => ({ x: t.x * W, y: (t.y ?? 0) * H, w: t.w * W, h: (t.h ?? 1) * H }));
     const k = style.shadow / 100;
     const slots = slotsOf(src, opts);
     const tilt = tiltOf(style);
@@ -913,10 +932,11 @@ export class Renderer {
     // an even split (2 or 4 images): cut at the middle seam, "Avant" on one half, "Après" on the other.
     // An odd split keeps the panorama look (cards drawn across the seams, like the other scenes).
     let splitX: number | undefined;
-    const tiles = opts.tiles;
-    if (tiles && tiles.length > 1 && tiles.length % 2 === 0) {
-      const i = tiles.length / 2;
-      splitX = ((tiles[i - 1].x + tiles[i - 1].w + tiles[i].x) / 2) * W;
+    // the columns of the post (a grid post has 2: its images stacked in each)
+    const cols = (opts.tiles ?? []).filter((t, i, all) => all.findIndex((o) => Math.abs(o.x - t.x) < 1e-6) === i).sort((p, q) => p.x - q.x);
+    if (cols.length > 1 && cols.length % 2 === 0) {
+      const i = cols.length / 2;
+      splitX = ((cols[i - 1].x + cols[i - 1].w + cols[i].x) / 2) * W;
     }
     // big labels above the two screens ("Avant" / "Après"), when there is room side by side
     const labels = [style.labelBefore.trim(), style.labelAfter.trim()];
@@ -1030,7 +1050,7 @@ export class Renderer {
 
   private layerBento(l: CanvasRenderingContext2D, W: number, H: number, region: Rect, style: Style, src: SourceImage, opts: RenderOpts, u: number): void {
     const unit = Math.min(W, H);
-    const cols = opts.tiles?.map((t) => ({ x: t.x * W, w: t.w * W }));
+    const cols = opts.tiles ? tilesPx(opts.tiles, W, H) : undefined;
     const cells = bentoCells(region, unit, cols, style);
     const cropCells = cells.filter((c) => c.kind === 'crop');
     const tall = src.h / src.w > 1.35;

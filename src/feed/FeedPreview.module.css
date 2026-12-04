@@ -103,7 +103,21 @@
 .xCaption { margin-top: 2px; }
 
 .xSingle,
-.xStrip { margin-top: 12px; }
+.xStrip,
+.xGrid { margin-top: 12px; }
+
+/* X, 3 or 4 images: the grid X shows, one rounded block, the gutters between the images */
+.xGrid {
+  position: relative;
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.xCell {
+  position: absolute;
+  overflow: hidden;
+  background: var(--ph);
+}
 
 .xSingle {
   width: 100%;

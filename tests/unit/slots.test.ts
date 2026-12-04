@@ -68,3 +68,15 @@ describe('reading order', () => {
     expect(readingOrder([box(2, 0, 0), box(1, 20, 10), box(0, 40, 20)], true)).toEqual([0, 2, 1]);
   });
 });
+
+describe('reading order on X grid posts', () => {
+  const rect = (index: number, x: number, y: number, w: number, h: number) => ({ index, quad: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] });
+  it('3 images: the tall left one, then right-top, then right-bottom (post order)', () => {
+    const cards = [rect(2, 1200, 700, 900, 480), rect(0, 60, 80, 960, 1080), rect(1, 1200, 60, 900, 480)];
+    expect(readingOrder(cards)).toEqual([0, 1, 2]);
+  });
+  it('4 images: row by row', () => {
+    const cards = [rect(3, 1200, 700, 900, 480), rect(2, 60, 700, 900, 480), rect(1, 1200, 60, 900, 480), rect(0, 60, 60, 900, 480)];
+    expect(readingOrder(cards)).toEqual([0, 1, 2, 3]);
+  });
+});

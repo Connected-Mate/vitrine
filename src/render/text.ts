@@ -43,8 +43,10 @@ export function resolveTextPos(style: Style, W: number, H: number): 'left' | 'to
  * Measure the headline block and return both its drawing routine and the space left for the capture.
  * `textFrac`: for a split post, the share of the width taken by the first image, so a left-hand
  * headline stays inside it and never crosses a seam.
+ * `textBand`: for a grid post, the vertical band of the first image (0..1 of H): a left-hand
+ * headline is centred in it, so it never crosses the gutter below the first image.
  */
-export function layoutText(ctx: CanvasRenderingContext2D, W: number, H: number, style: Style, tone: Tone, accent: string, textFrac?: number): TextLayout | null {
+export function layoutText(ctx: CanvasRenderingContext2D, W: number, H: number, style: Style, tone: Tone, accent: string, textFrac?: number, textBand?: { y: number; h: number }): TextLayout | null {
   const headline = style.headline.trim();
   const subline = style.subline.trim();
   const badge = style.badge.trim();
@@ -55,7 +57,8 @@ export function layoutText(ctx: CanvasRenderingContext2D, W: number, H: number, 
   const split = !!textFrac && textFrac < 1;
   const firstW = split ? textFrac! * W : W;
   const maxW = pos === 'left' ? (split ? firstW - 2 * m : Math.min(0.43 * W, 0.78 * H) - m) : (split ? firstW : W) - 2 * m;
-  let fs = pos === 'left' ? Math.min(maxW / 6.2, H * 0.135) : Math.min((split ? firstW : W) * 0.09, H * 0.066);
+  const bandH = split && textBand ? textBand.h * H : H;
+  let fs = pos === 'left' ? Math.min(maxW / 6.2, bandH * 0.135) : Math.min((split ? firstW : W) * 0.09, H * 0.066);
   const headFont = (s: number) => `600 ${s}px ${SANS}`;
 
   let headLines: string[] = [];
@@ -84,7 +87,7 @@ export function layoutText(ctx: CanvasRenderingContext2D, W: number, H: number, 
   let y0: number;
   let region: Rect;
   if (pos === 'left') {
-    y0 = (H - total) / 2;
+    y0 = split && textBand ? textBand.y * H + Math.max(m * 0.5, (textBand.h * H - total) / 2) : (H - total) / 2;
     const rx = split ? firstW : m + maxW + m * 0.4;
     region = { x: rx, y: 0, w: W - rx, h: H };
   } else if (pos === 'top') {

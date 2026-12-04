@@ -17,7 +17,17 @@ export type FeedPreviewProps = {
   device?: 'mobile' | 'desktop';
   /** LinkedIn only: show the images as a document (PDF) carousel, one page at a time. */
   document?: boolean;
+  /**
+   * X only: show the images as a grid (3 or 4 images). Each cell in 0..1 of the whole
+   * block, in post order; `aspect` = width / height of the block.
+   */
+  grid?: XGrid;
 };
+
+export interface XGrid {
+  aspect: number;
+  cells: { x: number; y: number; w: number; h: number }[];
+}
 
 const DEFAULT_AUTHOR = { name: 'Votre nom', handle: 'vous' };
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ');
@@ -71,7 +81,26 @@ function Img({ img, index, total, className, style }: { img: FeedImage; index: n
 
 /* ---------------- X ---------------- */
 
-function XMedia({ images }: { images: FeedImage[] }) {
+function XGridMedia({ images, grid }: { images: FeedImage[]; grid: XGrid }) {
+  const n = images.length;
+  const pct = (v: number) => `${(v * 100).toFixed(4)}%`;
+  return (
+    <div className={s.xGrid} style={{ aspectRatio: String(grid.aspect) }} data-layout="grid" data-count={n} role="group" aria-label={`${n} images`}>
+      {images.map((img, i) => {
+        const c = grid.cells[i];
+        if (!c) return null;
+        return (
+          <div key={i} className={s.xCell} style={{ left: pct(c.x), top: pct(c.y), width: pct(c.w), height: pct(c.h) }} data-cell={i + 1}>
+            <Img img={img} index={i} total={n} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function XMedia({ images, grid }: { images: FeedImage[]; grid?: XGrid }) {
+  if (grid && images.length > 1) return <XGridMedia images={images} grid={grid} />;
   const layout = xMediaLayout(images);
   if (layout.kind === 'none') return null;
   const n = images.length;
@@ -111,7 +140,7 @@ function XStat({ icon, value, label, className }: { icon: JSX.Element; value?: n
   );
 }
 
-function XPost({ caption, images, author, seed }: { caption: string; images: FeedImage[]; author: { name: string; handle: string }; seed: string }) {
+function XPost({ caption, images, author, seed, grid }: { caption: string; images: FeedImage[]; author: { name: string; handle: string }; seed: string; grid?: XGrid }) {
   const c = plausibleCounts(seed);
   const handle = author.handle.replace(/^@/, '');
   return (
@@ -128,7 +157,7 @@ function XPost({ caption, images, author, seed }: { caption: string; images: Fee
           <span className={s.xMoreIcon}><MoreIcon size={17} /></span>
         </header>
         <Caption text={caption} cut={truncateX(caption)} ellipsis="… " moreLabel="Afficher plus" className={s.xCaption} />
-        <XMedia images={images} />
+        <XMedia images={images} grid={grid} />
         <footer className={s.xActions} role="group" aria-label="Réactions">
           <XStat icon={<ReplyIcon />} value={c.replies} label="réponses" />
           <XStat icon={<RepostIcon />} value={c.reposts} label="republications" />
@@ -270,7 +299,7 @@ export function FeedPreview(props: FeedPreviewProps): JSX.Element {
     <div className={cx(s.root, s[theme], s[device], network === 'x' ? s.x : s.li)} data-network={network} data-theme={theme} data-device={device}>
       <article className={network === 'x' ? s.xPost : s.liPost} aria-label={label}>
         {network === 'x'
-          ? <XPost caption={caption} images={images} author={author} seed={seed} />
+          ? <XPost caption={caption} images={images} author={author} seed={seed} grid={props.grid} />
           : <LinkedInPost caption={caption} images={images} author={author} seed={seed} device={device} document={document} />}
       </article>
     </div>

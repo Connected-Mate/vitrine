@@ -53,7 +53,8 @@ export interface PosterLayout {
  * "Affiche": text in the left third, three phones fanned in the right two thirds, overlapping
  * ~24 % and cut by the bottom edge. Narrow formats stack the text above the phones.
  */
-export function posterLayout(W: number, H: number, phone: { w: number; h: number }, textOn: boolean, st: Geo): PosterLayout {
+/** `band`: on a 2×2 grid post, the vertical band of image 1 (0..1 of H) the text stays in, clear of the gutter. */
+export function posterLayout(W: number, H: number, phone: { w: number; h: number }, textOn: boolean, st: Geo, band?: { y: number; h: number }): PosterLayout {
   const unit = Math.min(W, H);
   const wide = W / H >= 1.25;
   const step = 0.76; // each phone shows 76 % of the one behind it
@@ -63,7 +64,7 @@ export function posterLayout(W: number, H: number, phone: { w: number; h: number
   let area: Rect;
   if (!textOn) area = { x: W * 0.06, y: H * 0.08, w: W * 0.88, h: H * 0.92 };
   else if (wide) {
-    text = { x: W * 0.06, y: H * 0.1, w: W * 0.32, h: H * 0.8 };
+    text = band ? { x: W * 0.06, y: (band.y + band.h * 0.1) * H, w: W * 0.32, h: band.h * H * 0.8 } : { x: W * 0.06, y: H * 0.1, w: W * 0.32, h: H * 0.8 };
     area = { x: W * 0.4, y: H * 0.07, w: W * 0.58, h: H * 0.93 };
   } else {
     text = { x: W * 0.08, y: H * 0.06, w: W * 0.84, h: H * 0.36 };

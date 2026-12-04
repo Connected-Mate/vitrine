@@ -1,4 +1,4 @@
-import { NETWORK_LABEL, type Composition, type Format, type Rect } from './formats';
+import { isGrid, NETWORK_LABEL, type Composition, type Format, type Rect } from './formats';
 
 /**
  * Where a network crops what it shows, so auto-fit can keep the capture inside it.
@@ -8,7 +8,9 @@ import { NETWORK_LABEL, type Composition, type Format, type Rect } from './forma
  *  - feed carousel (2 images or more): each slide shown whole between 3:4 and 4:3,
  *    wider slides lose their sides;
  *  - feed single image: shown whole between 3:4 and 2:1;
- *  - composer, 2 images: two tiles side by side, each cropped to ≈ 0.86:1.
+ *  - composer, 2 images: two tiles side by side, each cropped to ≈ 0.86:1;
+ *  - 3 and 4 images: a grid (X_GRID in formats.ts) whose cells have exactly the shape
+ *    of the exported images, so nothing of them is cropped.
  * Instagram story / reel: the bands covered by the app (Format.safe).
  */
 
@@ -49,6 +51,7 @@ export function intersect(a: Rect, b: Rect): Rect {
 export function viewersOf(f: Format): AspectRange[] {
   if (f.network !== 'x') return [];
   const n = f.split ?? 1;
+  if (isGrid(f)) return [];
   if (n > 1) return n === 2 ? [X_FEED_CAROUSEL, X_COMPOSER_TILE] : [X_FEED_CAROUSEL];
   return [X_FEED_SINGLE];
 }

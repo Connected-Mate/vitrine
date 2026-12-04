@@ -1884,3 +1884,12 @@ button.stage-num.is-copy[data-tip]:hover::after {
   top: auto;
   bottom: calc(100% + 8px);
 }
+.ratio.is-grid {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.ratio.is-grid i {
+  position: absolute;
+  border-radius: 1.5px;
+}

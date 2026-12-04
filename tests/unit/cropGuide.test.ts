@@ -34,6 +34,7 @@ describe('crop zone (internal, for auto-fit): what X really shows', () => {
   it('formats X shows whole have no crop zone; the story keeps its app bands', () => {
     expect(guide('x-single')).toBeNull();
     expect(guide('x-split-3')).toBeNull();
+    expect(guide('x-split-4')).toBeNull(); // grid cells have the images' exact shape
     const s = guide('instagram-story')!;
     expect(s.rects[0]).toEqual({ x: 0, y: 250, w: 1080, h: 1920 - 250 - 420 });
   });

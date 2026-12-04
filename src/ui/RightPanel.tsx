@@ -122,7 +122,7 @@ export function RightPanel(p: RightProps) {
       {p.activeIsSplit && ['single', 'hero'].includes(style.layout ?? 'single') && (
         <ToggleCard
           label="Une capture par image"
-          description={style.perSlide ? 'Chaque image du carrousel montre sa capture : glisse une image sur chacune, ou clique dessus.' : 'Une seule capture traverse toutes les images (panorama).'}
+          description={style.perSlide ? 'Chaque image du post montre sa capture : glisse une image sur chacune, ou clique dessus.' : 'Une seule capture traverse toutes les images (panorama).'}
           checked={!!style.perSlide && style.layout !== 'hero'}
           // the hero window is one wide shot: one capture per image uses the plain layout
           onChange={(v) => onStyle(style.layout === 'hero' ? { perSlide: v, layout: 'single' } : { perSlide: v })}

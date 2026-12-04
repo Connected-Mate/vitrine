@@ -1,4 +1,4 @@
-import { NETWORK_LABEL, type Format } from '../../core/formats';
+import { composition, isGrid, NETWORK_LABEL, type Format } from '../../core/formats';
 
 /** Short names, network included: export checklist, canvas footer, labels. */
 export const FORMAT_SHORT: Record<string, string> = {
@@ -80,6 +80,23 @@ export const tileName = (f: Format) => FORMAT_TILE[f.id] ?? f.name;
 /** The format's shape, drawn inside the tile's swatch (one block per image of a split). */
 export function RatioSwatch({ f, fill }: { f: Format; fill: string }) {
   const n = f.split ?? 1;
+  if (isGrid(f)) {
+    // X, 3 or 4 images: the grid X shows (1 tall + 2 stacked, or 2×2), 2px apart
+    const comp = composition(f);
+    const gap = 2;
+    const H = 12;
+    const cw = Math.round((comp.tiles[0].w / comp.H) * H);
+    const sh = (H - gap) / 2;
+    const at = (v: number, full: number, cell: number) => (v > 0 ? full - cell : 0);
+    return (
+      <span className="ratio is-grid" style={{ width: 2 * cw + gap, height: H }} data-grid={n}>
+        {comp.tiles.map((t, i) => {
+          const h = t.h === comp.H ? H : sh;
+          return <i key={i} style={{ left: at(t.x, 2 * cw + gap, cw), top: at(t.y, H, h), width: cw, height: h, background: fill }} />;
+        })}
+      </span>
+    );
+  }
   const maxH = 12;
   const maxW = 32;
   const s = Math.min(maxH / f.h, (maxW - (n - 1) * 2) / (n * f.w));

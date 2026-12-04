@@ -2,7 +2,7 @@ import { chromium, expect, test, type Page } from '@playwright/test';
 import os from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { FORMAT_BY_ID } from '../../src/core/formats';
+import { composition, FORMAT_BY_ID } from '../../src/core/formats';
 import { buildPrompt } from '../../src/agent/prompt';
 import { TOOLS } from '../../src/agent/tools';
 
@@ -56,7 +56,9 @@ test('window.vitrine: list formats, load a screenshot, render a split at exact s
   const r = (await page.evaluate(() => (window as unknown as { vitrine: V }).vitrine.render())) as { files: { name: string; data_url: string; width: number; height: number }[] };
   const f = FORMAT_BY_ID[split.id];
   expect(r.files).toHaveLength(3);
-  for (const file of r.files) expect(pngSize(file.data_url)).toEqual([f.w, f.h]);
+  // each image at its own size, in post order (X 3 images: the tall one, then the two stacked)
+  const tiles = composition(f).tiles;
+  r.files.forEach((file, i) => expect(pngSize(file.data_url)).toEqual([tiles[i].w, tiles[i].h]));
   expect(r.files.map((x) => x.name)).toEqual([1, 2, 3].map((n) => `${f.id}_${n}.png`));
 
   // the preview follows: active format in the UI is the split

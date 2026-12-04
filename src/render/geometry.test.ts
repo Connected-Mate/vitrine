@@ -225,3 +225,48 @@ describe('image slots', () => {
     expect(cardQuad(box, { rotX: 0, rotY: 0, rotZ: 0 })).toEqual(rectQuad({ x: 200, y: 210, w: 600, h: 380 }));
   });
 });
+
+describe('X grid posts (3 and 4 images)', () => {
+  // the exact X grids of core/formats (kept literal here: the render layer does not import formats)
+  const g3 = { W: 2211, H: 1243, tiles: [{ x: 0, y: 0, w: 1080, h: 1243 }, { x: 1131, y: 0, w: 1080, h: 596 }, { x: 1131, y: 647, w: 1080, h: 596 }] };
+  const g4 = { W: 2211, H: 1243, tiles: [{ x: 0, y: 0, w: 1080, h: 596 }, { x: 1131, y: 0, w: 1080, h: 596 }, { x: 0, y: 647, w: 1080, h: 596 }, { x: 1131, y: 647, w: 1080, h: 596 }] };
+  const st = (id: string, extra = {}) => ({ ...applyScene(DEFAULT_STYLE, id, false), ...extra });
+
+  it('render options carry each image’s place in 2D, and the band of the first image', () => {
+    const o = renderOptsFor(g3);
+    expect(o.tiles![2]).toEqual({ x: 1131 / 2211, w: 1080 / 2211, y: 647 / 1243, h: 596 / 1243 });
+    expect(o.textBand).toBeUndefined(); // image 1 of 3 is full height
+    const o4 = renderOptsFor(g4);
+    expect(o4.textBand).toEqual({ y: 0, h: 596 / 1243 });
+    // a horizontal strip keeps its old, 1D options
+    expect(renderOptsFor({ W: 2160, H: 1234, tiles: [{ x: 0, y: 0, w: 1080, h: 1234 }, { x: 1080, y: 0, w: 1080, h: 1234 }] }).tiles).toEqual([{ x: 0, w: 0.5 }, { x: 0.5, w: 0.5 }]);
+  });
+
+  it('one card per image: each card stays inside its own grid cell', () => {
+    for (const c of [g3, g4]) {
+      const list = slides({ x: 0, y: 0, w: c.W, h: c.H }, c.tiles, c.H);
+      expect(list.map((s) => s.tile)).toEqual(c.tiles.map((_, i) => i));
+      list.forEach((s, i) => {
+        expect(s.full).toEqual(c.tiles[i]);
+        const b = placeInSlide(s, 1600, 1000, st('flottante'));
+        expect(inside({ x: b.cx - b.cw / 2, y: b.cy - b.ch / 2, w: b.cw, h: b.ch }, c.tiles[i])).toBe(true);
+      });
+      expect(slotCount(st('flottante', { perSlide: true }), c)).toBe(c.tiles.length);
+    }
+  });
+
+  it('bento: one cell per image, the first (tall) one shows the whole capture', () => {
+    for (const c of [g3, g4]) {
+      const cells = bentoCells({ x: 0, y: 0, w: c.W, h: c.H }, Math.min(c.W, c.H), c.tiles);
+      expect(cells.map((x) => x.kind)).toEqual(c.tiles.map((_, i) => (i === 0 ? 'whole' : 'crop')));
+      cells.forEach((cell, i) => expect(inside(cell, c.tiles[i])).toBe(true));
+      expect(slotCount(st('bento'), c)).toBe(c.tiles.length);
+    }
+  });
+
+  it('a left-hand text sits in image 1 only: centred in its band on a 2×2 grid', () => {
+    const textLeft = { textOn: true, textPos: 'left' as const, headline: 'Titre' };
+    // 3 images: the text fills the tall image, the two on the right keep a card each
+    expect(slotCount(st('flottante', { perSlide: true, ...textLeft }), g3)).toBe(2);
+  });
+});

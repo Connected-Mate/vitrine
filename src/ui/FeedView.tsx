@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { Composition, Format, Network } from '../core/formats';
+import { isGrid, type Composition, type Format, type Network } from '../core/formats';
 import type { FeedTheme, Style } from '../core/state';
 import type { SourceImage } from '../render/card';
 import { renderOptsFor, type Renderer, type RenderOpts } from '../render/renderer';
@@ -112,6 +112,11 @@ export function FeedView({ format, comp, style, src, renderer, clock, caption, t
               caption={caption}
               images={images}
               document={mock === 'linkedin' && format.splitKind === 'document'}
+              grid={
+                mock === 'x' && isGrid(format)
+                  ? { aspect: comp.W / comp.H, cells: comp.tiles.map((t) => ({ x: t.x / comp.W, y: t.y / comp.H, w: t.w / comp.W, h: t.h / comp.H })) }
+                  : undefined
+              }
             />
             {note && <p className="feed-note">{note}</p>}
           </div>

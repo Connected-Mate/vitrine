@@ -15,7 +15,7 @@ Les deux chemins appellent exactement le même code. Les erreurs sont en frança
 
 | Outil | Paramètres | Renvoie |
 |---|---|---|
-| `list_formats` | `network?` | `formats[]` : `id`, `network`, `name`, `width`, `height`, `images` (nombre d’images ; >1 = carrousel découpé), `caption_limit` |
+| `list_formats` | `network?` | `formats[]` : `id`, `network`, `name`, `width`, `height`, `images` (nombre d’images ; >1 = post découpé), `size_label`, `caption_limit` ; pour un post découpé : `visual` (taille du visuel entier) et `image_boxes` (place et taille de chaque image, dans l’ordre du post). X en 3 ou 4 images = grille (`split_kind: grid`) : 1 grande à gauche + 2 empilées (1080×1243 puis 2 × 1080×596), ou 2 × 2 (4 × 1080×596, ligne par ligne) |
 | `list_scenes` | — | `scenes[]` (préréglages), `backgrounds[]` avec leurs `palettes`, `frames` |
 | `load_image` | **une** source : `data_url` \| `base64` (+ `mime_type`) \| `url` (https, CORS requis) ; `name?` | taille, notes (image réduite, petite…), état |
 | `set_format` | `format`, `select_only?` | rend le format actif et l’ajoute à l’export |

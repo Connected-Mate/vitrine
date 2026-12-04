@@ -263,10 +263,24 @@ export interface BentoCell extends Rect {
 }
 
 /**
- * Cells of the bento grid. Split posts get one column per image so no seam
- * cuts a cell; otherwise the grid follows the shape of the space.
+ * One image of a split post, in pixels of the whole visual. `y` and `h` are given for a
+ * grid (X, 3 or 4 images); a horizontal strip leaves them out (full height).
  */
-export function bentoCells(region: Rect, unit: number, cols?: { x: number; w: number }[], style?: Pick<Style, 'zoom' | 'posX' | 'posY'>): BentoCell[] {
+export interface TileBox {
+  x: number;
+  w: number;
+  y?: number;
+  h?: number;
+}
+
+/** A split post laid out as a 2D grid (some image does not start at the top). */
+export const isGridTiles = (tiles?: readonly TileBox[]) => !!tiles && tiles.length > 1 && tiles.some((t) => (t.y ?? 0) > 0);
+
+/**
+ * Cells of the bento grid. Split posts get one column per image so no seam
+ * cuts a cell (a grid post: one cell per image); otherwise the grid follows the shape of the space.
+ */
+export function bentoCells(region: Rect, unit: number, cols?: TileBox[], style?: Pick<Style, 'zoom' | 'posX' | 'posY'>): BentoCell[] {
   const m = unit * 0.07;
   const g = unit * 0.024;
   const z = Math.min(1.1, Math.max(0.6, (style?.zoom ?? 100) / 100));
@@ -278,6 +292,19 @@ export function bentoCells(region: Rect, unit: number, cols?: { x: number; w: nu
   const out: BentoCell[] = [];
   let crop = 0;
   const add = (r: Rect, kind: 'whole' | 'crop') => out.push({ ...r, kind, crop: kind === 'crop' ? crop++ : -1 });
+  if (cols && isGridTiles(cols)) {
+    // a grid post: one cell per image (the first, biggest one shows the whole capture)
+    cols
+      .map((c) => {
+        const y = c.y ?? region.y, h = c.h ?? region.h;
+        const x0 = Math.max(c.x, region.x), x1 = Math.min(c.x + c.w, region.x + region.w);
+        const y0 = Math.max(y, region.y), y1 = Math.min(y + h, region.y + region.h);
+        return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, ok: x1 - x0 > c.w * 0.3 && y1 - y0 > h * 0.3 };
+      })
+      .filter((c) => c.ok)
+      .forEach((c, i) => add(inset(c.r), i === 0 ? 'whole' : 'crop'));
+    return out;
+  }
   if (cols && cols.length > 1) {
     const clipped = cols
       .map((c) => ({ x: Math.max(c.x, region.x), r: Math.min(c.x + c.w, region.x + region.w), full: c.w }))
@@ -391,12 +418,13 @@ export interface Slide {
 }
 
 /** "One card per image": the images of a split post that have room for a card (the text may fill the first one). */
-export function slides(region: Rect, cols: { x: number; w: number }[], H: number): Slide[] {
+export function slides(region: Rect, cols: TileBox[], H: number): Slide[] {
   const out: Slide[] = [];
   cols.forEach((c, tile) => {
+    const ty = c.y ?? 0, th = c.h ?? H;
     const x0 = Math.max(c.x, region.x), x1 = Math.min(c.x + c.w, region.x + region.w);
-    const y0 = Math.max(0, region.y), y1 = Math.min(H, region.y + region.h);
-    if (x1 - x0 > c.w * 0.3 && y1 - y0 > H * 0.2) out.push({ tile, full: { x: c.x, y: 0, w: c.w, h: H }, room: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } });
+    const y0 = Math.max(ty, region.y), y1 = Math.min(ty + th, region.y + region.h);
+    if (x1 - x0 > c.w * 0.3 && y1 - y0 > th * 0.2) out.push({ tile, full: { x: c.x, y: ty, w: c.w, h: th }, room: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } });
   });
   return out;
 }

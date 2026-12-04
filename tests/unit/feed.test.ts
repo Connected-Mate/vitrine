@@ -106,8 +106,8 @@ describe('xMediaLayout', () => {
     // mobile post body: 390 - 8 (left pad) - 44 (avatar) - 8 (gap) - 12 (right pad) = 318
     expect(318 - X_PEEK).toBe(X_FEED.tileWidth);
   });
-  it('every X split format is shown whole in the carousel', () => {
-    for (const f of FORMATS.filter((x) => x.network === 'x' && x.split)) {
+  it('every X carousel format (2 images) is shown whole in the carousel', () => {
+    for (const f of FORMATS.filter((x) => x.network === 'x' && x.split && x.splitKind === 'carousel')) {
       const comp = composition(f);
       const l = xMediaLayout(comp.tiles.map((t) => img(t.w, t.h)));
       expect(l.kind, f.id).toBe('carousel');

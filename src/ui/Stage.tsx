@@ -615,13 +615,20 @@ const BLOCK_RADIUS = 12;
 /** Space between two blocks, in CSS pixels (X leaves a thin gap between the images of a post). */
 const BLOCK_GAP = 6;
 
-/** The displayed box of each exported image: its tile, minus half the gap on each inner side. */
+/**
+ * The displayed box of each exported image: its tile, minus half the gap on each inner side.
+ * A grid post (X, 3 or 4 images) already has its gutters in the visual: its blocks are the
+ * tiles themselves, the gutters showing as the gaps (as in X's grid).
+ */
 function splitBlocks(comp: Composition, k: number): { x: number; y: number; w: number; h: number }[] {
-  const last = comp.tiles.length - 1;
-  return comp.tiles.map((t, i) => {
-    const l = i > 0 ? BLOCK_GAP / 2 : 0;
-    const r = i < last ? BLOCK_GAP / 2 : 0;
-    return { x: t.x * k + l, y: t.y * k, w: t.w * k - l - r, h: t.h * k };
+  const e = 0.5;
+  const half = Math.max(0, (BLOCK_GAP - comp.gap * k) / 2);
+  return comp.tiles.map((t) => {
+    const l = t.x > e ? half : 0;
+    const r = t.x + t.w < comp.W - e ? half : 0;
+    const top = t.y > e ? half : 0;
+    const bot = t.y + t.h < comp.H - e ? half : 0;
+    return { x: t.x * k + l, y: t.y * k + top, w: t.w * k - l - r, h: t.h * k - top - bot };
   });
 }
 

@@ -21,13 +21,15 @@ export type SplitKind =
   /** Instagram: seamless panorama carousel, one slide at a time with dots. */
   | 'panorama'
   /** LinkedIn: document (PDF) carousel, one page at a time with a page counter. */
-  | 'document';
+  | 'document'
+  /** X, 3 or 4 images: a grid (1 tall + 2 stacked, or 2×2), see X_GRID. */
+  | 'grid';
 
 export interface Format {
   id: string;
   network: Network;
   name: string;
-  /** Size of ONE exported image, in pixels. */
+  /** Size of ONE exported image (the first one for a grid), in pixels. */
   w: number;
   h: number;
   /** Number of consecutive images the visual is cut into (carousel). */
@@ -63,20 +65,22 @@ export const NETWORKS: Network[] = [
 
 /*
  * X split formats.
- * X now shows several images of a post as a swipe carousel: one slide almost the
- * full width, a sliver of the next one on the right. Slides are shown uncropped
- * between roughly 3:4 and 4:3 (4:5 and 20:17 tested); a 16:9 slide is cropped on
- * the sides. In the composer, 2 images sit side by side as two tiles of ≈ 0.86–0.88:1
- * (Alex's composer screenshot). So:
+ * 2 images: X shows them side by side, two tiles of ≈ 0.86–0.88:1 (composer, Alex's
+ * screenshot), and as a swipe carousel in the mobile feed (slides shown whole between
+ * ≈ 3:4 and 4:3). So:
  *  - ×2 (default): two 7:8 slides, 1080×1234 each, joined visual 2160×1234, cut at x=1080.
- *    7:8 (0.875) is shown whole both in the composer's two tiles and in the feed
- *    carousel, so what the canvas shows (two blocks) is exactly what X shows.
- *  - ×2 haut: two 4:5 slides, 2160×1350 overall (1.6:1), for tall captures.
- *  - ×3 and ×4: 3:4 slides (1080×1440), the tallest shown whole, so the joined
- *    picture stays as narrow as a horizontal strip can be (2.25:1 for ×3, 3:1 for ×4).
- * Tiles stay a horizontal strip rather than a 2×2 grid: the carousel is swiped
- * sideways, so the sliver of slide N+1 seen next to slide N must continue the
- * picture to its right. In a grid, slide 2 → 3 would jump back to the left edge.
+ *    7:8 (0.875) is shown whole both in the composer's two tiles and in the feed carousel.
+ *  - ×2 portraits: two 4:5 slides, 2160×1350 overall (1.6:1), for tall captures.
+ * 3 and 4 images: X does NOT lay them side by side. Its composer (and web timeline)
+ * shows a GRID, measured on Alex's composer screenshot (dark mode web), see X_GRID:
+ *  - 3 images: one tall tile on the left (≈ 504×580 CSS px), two tiles stacked on the
+ *    right (≈ 504×278 each, 24 px apart);
+ *  - 4 images: a 2×2 grid of equal tiles (≈ 504×278), filled row by row:
+ *    top-left, top-right, bottom-left, bottom-right.
+ * One visual covers the whole grid; each image is the part under one cell, at that
+ * cell's exact shape, so X shows it uncropped there. The gutters between cells are
+ * kept in the visual and simply skipped (a window frame): the picture continues
+ * across cells as if seen through the grid.
  */
 export const FORMATS: Format[] = [
   { id: 'x-single', network: 'x', name: 'Paysage 16:9', w: 1600, h: 900 },
@@ -84,8 +88,8 @@ export const FORMATS: Format[] = [
   { id: 'x-portrait', network: 'x', name: 'Portrait 4:5', w: 1080, h: 1350 },
   { id: 'x-split-2', network: 'x', name: 'Carrousel en 2', w: 1080, h: 1234, split: 2, splitKind: 'carousel' },
   { id: 'x-split-2-tall', network: 'x', name: 'Carrousel en 2 portraits', w: 1080, h: 1350, split: 2, splitKind: 'carousel' },
-  { id: 'x-split-3', network: 'x', name: 'Carrousel en 3', w: 1080, h: 1440, split: 3, splitKind: 'carousel' },
-  { id: 'x-split-4', network: 'x', name: 'Carrousel en 4 (étapes)', w: 1080, h: 1440, split: 4, splitKind: 'carousel' },
+  { id: 'x-split-3', network: 'x', name: 'Grille en 3', w: 1080, h: 1243, split: 3, splitKind: 'grid' },
+  { id: 'x-split-4', network: 'x', name: 'Grille en 4', w: 1080, h: 596, split: 4, splitKind: 'grid' },
 
   { id: 'instagram-square', network: 'instagram', name: 'Carré', w: 1080, h: 1080 },
   { id: 'instagram-portrait', network: 'instagram', name: 'Portrait 4:5', w: 1080, h: 1350 },
@@ -161,11 +165,62 @@ export interface Composition {
   tiles: Rect[];
 }
 
+/**
+ * X's grid for 3 and 4 images, measured in CSS pixels on Alex's composer screenshot
+ * (web, dark mode): two columns 504 px wide with a 24 px gutter; the whole block is
+ * 1032×580; the right-hand tiles of 3 images (and every tile of 4) are 278 px tall,
+ * 24 px apart (278 + 24 + 278 = 580).
+ */
+export const X_GRID = {
+  colW: 504,
+  gutter: 24,
+  tallH: 580,
+  shortH: 278,
+  /** Exported width of every cell, in pixels. */
+  tileW: 1080,
+} as const;
+
+/**
+ * The grid in exported pixels, scaled so a cell is 1080 px wide (k = 1080 / 504 ≈ 2.143):
+ *  - gutter 24 × k = 51.4 → 51 px;
+ *  - tall cell 580 × k = 1242.9 → 1243 px (image 1 of 3: 1080×1243, ≈ 0.869:1);
+ *  - short cell (1243 − 51) / 2 = 596 px (≈ 278 × k = 595.7; images 2–3 of 3 and all 4 of 4: 1080×596, ≈ 1.81:1).
+ * Whole visual: 1080 + 51 + 1080 = 2211 × 1243.
+ */
+export function xGridPx(): { tileW: number; gutter: number; tallH: number; shortH: number } {
+  const k = X_GRID.tileW / X_GRID.colW;
+  const gutter = Math.round(X_GRID.gutter * k);
+  const tallH = Math.round(X_GRID.tallH * k);
+  return { tileW: X_GRID.tileW, gutter, tallH, shortH: (tallH - gutter) / 2 };
+}
+
 /** Only X has a visible seam between slides; Instagram and LinkedIn carousels are seamless. */
 export const hasSeam = (f: Format) => f.network === 'x' && (f.split ?? 1) > 1;
 
+/** A format whose images are laid out as a 2D grid once posted (X, 3 or 4 images). */
+export const isGrid = (f: Format) => f.splitKind === 'grid' && (f.split ?? 1) > 2;
+
 export function composition(f: Format, compensate = false): Composition {
   const n = Math.min(X_FEED.maxImages, Math.max(1, f.split ?? 1));
+  if (isGrid(f)) {
+    const g = xGridPx();
+    const x2 = g.tileW + g.gutter;
+    const y2 = g.shortH + g.gutter;
+    const tiles: Rect[] =
+      n === 3
+        ? [
+            { x: 0, y: 0, w: g.tileW, h: g.tallH },
+            { x: x2, y: 0, w: g.tileW, h: g.shortH },
+            { x: x2, y: y2, w: g.tileW, h: g.shortH },
+          ]
+        : [
+            { x: 0, y: 0, w: g.tileW, h: g.shortH },
+            { x: x2, y: 0, w: g.tileW, h: g.shortH },
+            { x: 0, y: y2, w: g.tileW, h: g.shortH },
+            { x: x2, y: y2, w: g.tileW, h: g.shortH },
+          ];
+    return { W: 2 * g.tileW + g.gutter, H: g.tallH, gap: g.gutter, tiles };
+  }
   const gap = n > 1 && hasSeam(f) ? splitGapPx(f.w, compensate) : 0;
   const tiles: Rect[] = [];
   for (let i = 0; i < n; i++) tiles.push({ x: i * (f.w + gap), y: 0, w: f.w, h: f.h });
@@ -180,6 +235,11 @@ export function exportFileNames(f: Format, ext: 'png' | 'jpg'): string[] {
 }
 
 export function sizeLabel(f: Format): string {
+  if (isGrid(f)) {
+    const t = composition(f).tiles;
+    const rest = t.filter((r) => r.w === t[t.length - 1].w && r.h === t[t.length - 1].h).length;
+    return rest === t.length ? `${rest} × ${t[0].w}×${t[0].h}` : `${t[0].w}×${t[0].h} + ${rest} × ${t[t.length - 1].w}×${t[t.length - 1].h}`;
+  }
   return f.split ? `${f.split} × ${f.w}×${f.h}` : `${f.w}×${f.h}`;
 }
 
